@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import commun  # noqa: F401 : chemin du code de la box
+import commun  
 import etat
 
 
