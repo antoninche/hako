@@ -6,7 +6,7 @@
 [![Licence : GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![Site](https://img.shields.io/website?url=https%3A%2F%2Fantoninche.github.io%2Fhako%2F&label=site)](https://antoninche.github.io/hako/)
 
-
+ 
 ![Page d'accueil du site de HAKO : vos souvenirs restent à la maison](.github/assets/accueil.png)
 
 HAKO est une box qui garde les photos et les fichiers de la famille à la maison : un Raspberry Pi 5 avec un SSD, chez vous, et non chez Google ou chez Apple. Hako (箱) veut dire « boîte » en japonais.
