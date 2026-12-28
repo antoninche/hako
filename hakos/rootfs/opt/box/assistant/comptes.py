@@ -78,7 +78,11 @@ class Docker:
 
 
 class Immich:
-    """Comptes des photos, par l'API d'Immich publiée sur 127.0.0.1 seulement."""
+    """Comptes des photos, par l'API d'Immich publiée sur 127.0.0.1 seulement.
+
+    Routes lues dans la spécification de l'API d'Immich v4.0.1. Les comptes se modifient par
+    PATCH /api/admin/users/{id} : la v4 garde PUT pour l'instant, mais annonce son retrait en v5.
+    """
 
     def __init__(self, base, docker):
         self.base = base.rstrip('/')
@@ -147,7 +151,7 @@ class Immich:
 
     def _retirer(self, utilisateur, jeton):
         """Supprime un compte plus voulu ; son adresse est d'abord libérée (la suppression est différée)."""
-        code, _ = self.appel('PUT', f'/api/admin/users/{utilisateur["id"]}',
+        code, _ = self.appel('PATCH', f'/api/admin/users/{utilisateur["id"]}',
                              {'email': f'retire-{secrets.token_hex(6)}@hako.local'}, jeton)
         self._attendu(code, (200,), 'renommage du compte à supprimer')
         code, _ = self.appel('DELETE', f'/api/admin/users/{utilisateur["id"]}', {'force': True}, jeton)
@@ -195,13 +199,13 @@ class Immich:
         corps = {'name': responsable.prenom, 'shouldChangePassword': False}
         if adresse_admin != responsable.identifiant:
             corps['email'] = responsable.identifiant
-        code, _ = self.appel('PUT', f'/api/admin/users/{id_admin}', corps, jeton)
+        code, _ = self.appel('PATCH', f'/api/admin/users/{id_admin}', corps, jeton)
         self._attendu(code, (200,), 'réglage du compte de la personne responsable')
         for compte in comptes[1:]:
             corps = {'name': compte.prenom, 'password': compte.mot_de_passe,
                      'shouldChangePassword': False}
             if compte.identifiant in existants:
-                code, _ = self.appel('PUT', f'/api/admin/users/{existants[compte.identifiant]["id"]}',
+                code, _ = self.appel('PATCH', f'/api/admin/users/{existants[compte.identifiant]["id"]}',
                                      corps, jeton)
                 self._attendu(code, (200,), "mise à jour d'un compte")
             else:

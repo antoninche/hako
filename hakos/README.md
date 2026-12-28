@@ -82,13 +82,13 @@ Toutes les versions sont figées dans [versions.env](versions.env), les images D
 | Élément                                    | Rôle                                                  | Version figée                                                   |
 | ------------------------------------------ | ----------------------------------------------------- | --------------------------------------------------------------- |
 | Raspberry Pi OS Lite, construit par pi-gen | le système                                            | Debian 13 « trixie », arm64 ; pi-gen, branche arm64, `c0d2c9f2` |
-| Immich                                     | les photos, à http://hako-photos.local                | v3.4.1, avec Postgres 14 (VectorChord 0.4.3) et Valkey 9        |
-| Nextcloud                                  | les fichiers, à http://hako-fichiers.local            | 34.0.5-apache, avec postgres:17.12-alpine                       |
-| nginx                                      | page de la HAKO, page d'état, entrée des applications | 1.31.8-alpine                                                   |
+| Immich                                     | les photos, à http://hako-photos.local                | v4.0.1, avec Postgres 19 (VectorChord 1.5.0) et Valkey 9.1.5    |
+| Nextcloud                                  | les fichiers, à http://hako-fichiers.local            | 35.0.4-apache, avec postgres:17.12-alpine                       |
+| nginx                                      | page de la HAKO, page d'état, entrée des applications | 1.31.11-alpine                                                  |
 | Page de la HAKO                            | la première installation, sur http://hako.local       | construite depuis `site/` au commit `4fcd7dd` (site 0.4.2)      |
-| HakOS                                      | version affichée sur la page d'état                   | 2026.11.2                                                       |
+| HakOS                                      | version affichée sur la page d'état                   | 2026.12.1                                                       |
 
-Docker Engine et son greffon compose viennent du dépôt officiel de Docker pour Debian 13, le jour de la construction. Ensuite, seuls les correctifs de sécurité de Debian s'installent d'eux-mêmes. La recherche intelligente d'Immich est activée sur un Pi 5 de 8 Go, coupée sur un Pi 5 de 4 Go.
+Docker Engine (29.10.2) et son greffon compose (5.8.1) viennent du dépôt officiel de Docker pour Debian 13, à la version figée dans versions.env. Ensuite, seuls les correctifs de sécurité de Debian s'installent d'eux-mêmes. La recherche intelligente d'Immich est activée sur un Pi 5 de 8 Go, coupée sur un Pi 5 de 4 Go.
 
 - **Pare-feu.** Le service `hakos-parefeu` (nftables) n'accepte de connexion que depuis le réseau de la maison. La box n'ouvre aucun port vers internet : on ne peut pas y accéder hors de chez soi.
 - **« Zéro accès ».** L'image publiée ne laisse aucune porte d'entrée à l'équipe : SSH masqué, compte `hako` verrouillé, aucune clé. Les mots de passe des comptes sont créés par la box, chez vous, et personne d'autre ne les a. L'image de l'équipe, avec SSH, n'est pas publiée.

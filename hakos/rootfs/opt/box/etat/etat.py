@@ -31,8 +31,9 @@ import tempfile
 import time
 from pathlib import Path
 
-# Photos et vidéos visibles dans Immich v3.4.1 : ni dans la corbeille, ni cachées (la vidéo d'une
-# photo animée est une ressource cachée). Le dossier verrouillé compte : seul le nombre est donné.
+# Photos et vidéos visibles dans Immich (schéma relu en v4.0.1) : ni dans la corbeille, ni cachées
+# (la vidéo d'une photo animée est une ressource cachée). Le dossier verrouillé compte : seul le
+# nombre est donné.
 REQUETE_PHOTOS = ('SELECT count(*) FROM asset WHERE "deletedAt" IS NULL '
                   "AND visibility <> 'hidden'")
 CONTENEUR_BASE_IMMICH = 'immich_postgres'

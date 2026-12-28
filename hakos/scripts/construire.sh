@@ -87,8 +87,9 @@ images_figees() {
 		"${NEXTCLOUD_POSTGRES_IMAGE:?absent de versions.env}" \
 		"${NGINX_IMAGE:?absent de versions.env}"
 }
-# docker save écrit les étiquettes sous leur forme courte : « nginx:1.31.8-alpine » pour
-# « docker.io/library/nginx:1.31.8-alpine », « valkey/valkey:9 » pour « docker.io/valkey/valkey:9 ».
+# docker save écrit les étiquettes sous leur forme courte : « nginx:1.31.11-alpine » pour
+# « docker.io/library/nginx:1.31.11-alpine », « valkey/valkey:9.1.5 » pour
+# « docker.io/valkey/valkey:9.1.5 ».
 forme_courte() {
 	local ref="${1#docker.io/}"
 	printf '%s\n' "${ref#library/}"

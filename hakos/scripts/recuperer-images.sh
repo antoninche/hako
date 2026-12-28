@@ -33,8 +33,9 @@ esac
 
 # shellcheck source=../versions.env
 . "$RACINE/versions.env"
-for cle in IMMICH_VERSION IMMICH_VALKEY_IMAGE IMMICH_VALKEY_DIGEST IMMICH_POSTGRES_IMAGE \
-	IMMICH_POSTGRES_DIGEST NEXTCLOUD_IMAGE NEXTCLOUD_POSTGRES_IMAGE NGINX_IMAGE; do
+for cle in IMMICH_VERSION IMMICH_SERVER_DIGEST IMMICH_ML_DIGEST IMMICH_VALKEY_IMAGE \
+	IMMICH_VALKEY_DIGEST IMMICH_POSTGRES_IMAGE IMMICH_POSTGRES_DIGEST NEXTCLOUD_IMAGE \
+	NEXTCLOUD_DIGEST NEXTCLOUD_POSTGRES_IMAGE NEXTCLOUD_POSTGRES_DIGEST NGINX_IMAGE NGINX_DIGEST; do
 	if [ -z "${!cle:-}" ]; then
 		echo "Erreur : $cle absent de versions.env." >&2
 		exit 1
@@ -43,13 +44,13 @@ done
 
 # Une ligne par archive : nom lisible, image (avec son étiquette), empreinte figée ou « - ».
 ARCHIVES="
-immich-server ghcr.io/immich-app/immich-server:$IMMICH_VERSION -
-immich-machine-learning ghcr.io/immich-app/immich-machine-learning:$IMMICH_VERSION -
+immich-server ghcr.io/immich-app/immich-server:$IMMICH_VERSION $IMMICH_SERVER_DIGEST
+immich-machine-learning ghcr.io/immich-app/immich-machine-learning:$IMMICH_VERSION $IMMICH_ML_DIGEST
 immich-valkey $IMMICH_VALKEY_IMAGE $IMMICH_VALKEY_DIGEST
 immich-postgres $IMMICH_POSTGRES_IMAGE $IMMICH_POSTGRES_DIGEST
-nextcloud $NEXTCLOUD_IMAGE -
-nextcloud-postgres $NEXTCLOUD_POSTGRES_IMAGE -
-nginx $NGINX_IMAGE -
+nextcloud $NEXTCLOUD_IMAGE $NEXTCLOUD_DIGEST
+nextcloud-postgres $NEXTCLOUD_POSTGRES_IMAGE $NEXTCLOUD_POSTGRES_DIGEST
+nginx $NGINX_IMAGE $NGINX_DIGEST
 "
 
 # Contrôle la forme d'une image et de son empreinte avant tout usage.
