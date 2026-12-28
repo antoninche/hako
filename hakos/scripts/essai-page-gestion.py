@@ -30,7 +30,9 @@ GET /resume, qui bouge comme celui du service (carte mémoire ou disque branché
 ou fini, « À faire » changé), et la relecture sans geste (X-Hako-Relecture: auto) ; la carte
 « Pour l'essai de la page » : fin de session (ou délais ci-dessus), panne de 30 s (réponses 502
 de nginx, comme quand le service redémarre), carte mémoire débranchée puis rebranchée 5 s plus
-tard (la carte « Vous venez de brancher une carte mémoire » revient seule).
+tard (la carte « Vous venez de brancher une carte mémoire » revient seule), prochaine copie qui
+finit sans pouvoir fermer le disque (consigne « non » : « Ne débranchez pas encore le disque »),
+que « Débrancher le disque » lève (consigne oubliée, comme dans le service).
 Les réponses des actions passent par gestion.reponse_action, comme dans le service. Le QR code est
 calculé ici (mode octets, correction M, versions 1 à 10, masque 0, d'après la norme ISO/IEC 18004) ;
 qu'un téléphone le lise n'est pas vérifié par les essais unitaires.
@@ -68,14 +70,19 @@ from assistant import hote_accepte  # noqa: E402 : après le chemin du code de l
 from contexte import ESPACE, Refus  # noqa: E402
 from gestion import (  # noqa: E402
     CARTE_TRAVAIL, ENTETE_RELECTURE, LONGUEUR_ELEMENT, MESSAGE_FIN, MESSAGE_INCONNU, MESSAGE_INTERDIT,
-    MESSAGE_INVALIDE, MESSAGE_LECTURE, MESSAGE_PERIME, PREFIXE, ROUTES, TAILLE_MAX, champs_valides,
-    chercher, reponse_action,
+    MESSAGE_INVALIDE, MESSAGE_LECTURE, MESSAGE_PERIME, PREFIXE, ROUTES, TAILLE_MAX, champs_valides, chercher,
+    reponse_action, resultat_public,
 )
 from gestion import texte as texte_demande  # noqa: E402
 from session import (  # noqa: E402
     LONGUEUR_MAX, MESSAGE_FAUX, MESSAGE_FAUX_ENCORE, MESSAGE_VIDE, attente_minutes, empreinte,
     message_attente,
 )
+from disques import EJECTE  # noqa: E402
+from travaux import DEBRANCHER_NON, DEBRANCHER_OUI  # noqa: E402
+
+# Après gestion, qui met modules/ dans sys.path : les phrases de fin du module de la copie.
+from copie import FIN_DEBRANCHER, FIN_PAS_FERME  # noqa: E402, I001
 
 MOT_ESSAI = 'essai-page'
 DELAI_ARRET = 2          # secondes entre la demande d'arrêt et l'arrêt d'un faux travail
@@ -277,7 +284,8 @@ def date_iso(secondes):
 
 
 # Les faux travaux : titre, phrase « Ne débranchez pas », étapes (nom, durée en secondes, compte
-# facultatif : total et mot), résultat et phrase de fin, phrase d'arrêt.
+# facultatif : total et mot), résultat et phrase de fin, consigne de fin (travaux.CONSIGNES, gardée
+# sans session comme dans le service), phrase d'arrêt.
 SORTES = {
     'copie': {
         'titre': 'Copie de secours',
@@ -287,7 +295,8 @@ SORTES = {
                    ('Copie des fichiers', 4, (1204, 'fichiers copiés')), ('Vérification', 2, None)),
         'resultat': 'fini',
         'fin': 'Copie de secours terminée. Vos photos et vos fichiers sont maintenant sur deux disques. '
-               'Vous pouvez débrancher le disque.',
+               + FIN_DEBRANCHER,
+        'consigne': DEBRANCHER_OUI,
         'arret': 'La copie s’est arrêtée. Ce qui est déjà copié reste sur le disque. '
                  'Appuyez sur « Copier maintenant » pour la reprendre.',
     },
@@ -309,6 +318,7 @@ SORTES = {
         'resultat': 'fini',
         'fin': 'C’est fait : 298 photos et 14 vidéos rangées chez {prenom}. 14 étaient déjà dans la '
                'HAKO. Vous pouvez débrancher la carte.',
+        'consigne': DEBRANCHER_OUI,
         'arret': 'Le rangement s’est arrêté. Les photos déjà rangées le restent. '
                  'Rebranchez la carte pour finir.',
     },
@@ -349,7 +359,9 @@ class Maison:
         # Dernier résultat de chaque sorte, comme travaux.json : fin, resultat, phrase, nombres ; et
         # fin du dernier travail de chaque sorte allé au bout (travaux.derniere_reussite).
         self.derniers = {'copie': {'fin': date_iso(self.derniere_copie), 'resultat': 'fini',
-                                   'phrase': SORTES['copie']['fin'], 'nombres': {'fichiers': 13635}}}
+                                   'titre': SORTES['copie']['titre'], 'phrase': SORTES['copie']['fin'],
+                                   'nombres': {'fichiers': 13635}, 'debrancher': DEBRANCHER_OUI}}
+        self.pas_ferme = False         # la prochaine copie finit sans pouvoir fermer le disque
         self.reussis = {'copie': date_iso(self.derniere_copie)}
         # Comme gestion.Gestion._changement_vu : un nombre tiré au hasard, puis +1 à chaque changement.
         self.changement = secrets.randbelow(1 << 30)
@@ -418,13 +430,18 @@ class Maison:
         if self.travail is not None:
             raise Refus(409, 'occupe', ATTENDRE_TRAVAIL)
         duree = sum(etape[1] for etape in SORTES[sorte]['etapes'])
+        fin, consigne = SORTES[sorte]['fin'].format(prenom=prenom), SORTES[sorte].get('consigne')
+        if sorte == 'copie' and self.pas_ferme:
+            fin, consigne = fin.replace(FIN_DEBRANCHER, FIN_PAS_FERME), DEBRANCHER_NON
+            self.pas_ferme = False
         self.travail = {'sorte': sorte, 'debut': self.horloge(), 'duree': duree, 'arret': None,
-                        'effet': effet, 'fin': SORTES[sorte]['fin'].format(prenom=prenom)}
+                        'effet': effet, 'fin': fin, 'consigne': consigne}
         self.version_travaux += 1
 
-    def _finir(self, resultat, phrase, quand):
+    def _finir(self, resultat, phrase, quand, consigne=None):
         sorte = self.travail['sorte']
-        self.derniers[sorte] = {'fin': date_iso(quand), 'resultat': resultat, 'phrase': phrase, 'nombres': {}}
+        self.derniers[sorte] = {'fin': date_iso(quand), 'resultat': resultat, 'titre': SORTES[sorte]['titre'],
+                                'phrase': phrase, 'nombres': {}, 'debrancher': consigne}
         if resultat == 'fini':
             self.reussis[sorte] = date_iso(quand)
             if sorte == 'copie':
@@ -448,7 +465,8 @@ class Maison:
         if maintenant - travail['debut'] >= travail['duree']:
             if travail['effet']:
                 travail['effet']()
-            self._finir(sorte['resultat'], travail['fin'], travail['debut'] + travail['duree'])
+            self._finir(sorte['resultat'], travail['fin'], travail['debut'] + travail['duree'],
+                        travail['consigne'])
             return None
         ecoule = maintenant - travail['debut']
         etapes, rang, debut_etape = sorte['etapes'], 0, 0
@@ -465,15 +483,16 @@ class Maison:
             vue.update(fait=fait, total=total, phrase=f'{nombre(fait)} {mot} sur {nombre(total)}.')
         return vue
 
-    def dernier(self, avec_session):
-        """Le résultat le plus récent ; sans session, ni la phrase de fin ni les nombres."""
-        if not self.derniers:
+    def dernier(self, avec_session, consigne=None):
+        """Le résultat le plus récent (consigne : le plus récent qui a celle-là, comme travaux.attente) ;
+        sans session, ni la phrase de fin ni les nombres (comme gestion)."""
+        sortes = [s for s in self.derniers
+                  if consigne is None or self.derniers[s].get('debrancher') == consigne]
+        if not sortes:
             return None
-        sorte = max(self.derniers, key=lambda s: self.derniers[s]['fin'])
+        sorte = max(sortes, key=lambda s: self.derniers[s]['fin'])
         dernier = {'sorte': sorte, **self.derniers[sorte]}
-        if not avec_session:
-            dernier = {cle: dernier[cle] for cle in ('sorte', 'fin', 'resultat')}
-        return dernier
+        return dernier if avec_session else resultat_public(dernier)
 
     def en_cours(self, sorte=None):
         return self.travail is not None and (sorte is None or self.travail['sorte'] == sorte)
@@ -571,6 +590,8 @@ class Maison:
                 actions = [{'id': 'copier', 'libelle': 'Copier maintenant', 'style': 'principal',
                             'confirmer': None, 'champs': []},
                            {'id': 'verifier', 'libelle': 'Vérifier la copie maintenant', 'style': 'normal',
+                            'confirmer': None, 'champs': []},
+                           {'id': 'debrancher', 'libelle': 'Débrancher le disque', 'style': 'normal',
                             'confirmer': None, 'champs': []}]
             actions.append({'id': 'oublier', 'libelle': 'Ne plus utiliser ce disque', 'style': 'normal',
                             'champs': [], 'confirmer': OUBLIER_DISQUE})
@@ -610,6 +631,9 @@ class Maison:
                     {'id': 'preparer', 'libelle': 'En faire le disque de secours', 'style': 'danger',
                      'champs': [], 'confirmer': PREPARER_DISQUE},
                     {'id': 'rien', 'libelle': 'Rien pour l’instant', 'style': 'normal', 'champs': [],
+                     'confirmer': None},
+                    # Comme copie._element_branche : FIN_PAS_FERME nomme ce bouton.
+                    {'id': 'debrancher', 'libelle': 'Débrancher le disque', 'style': 'normal', 'champs': [],
                      'confirmer': None}],
                 'elements': []})
         cartes.append({'id': 'copie-dossiers', 'rubrique': 'copie', 'ordre': 20,
@@ -814,6 +838,8 @@ class Maison:
                           'style': 'normal', 'confirmer': None, 'champs': []},
                          {'id': 'brancher',
                           'libelle': f'Rebrancher la carte mémoire dans {DELAI_BRANCHEMENT} s',
+                          'style': 'normal', 'confirmer': None, 'champs': []},
+                         {'id': 'pas_ferme', 'libelle': 'Prochaine copie : le disque ne se ferme pas',
                           'style': 'normal', 'confirmer': None, 'champs': []}]},
         ]
 
@@ -918,9 +944,25 @@ class Maison:
             self.disque_connu, self.disque_inconnu = False, True
             return {'message': 'C’est fait : ce disque n’est plus le disque de secours. La copie qu’il '
                                'contient reste dessus.'}
+        if cle == ('copie-disque', 'debrancher'):
+            # Comme copie.oublier_consigne : le disque débranché sans risque, « Ne débranchez pas encore »
+            # ne vaut plus. Le faux disque reste branché (la page d'essai n'a qu'un disque de secours).
+            for sorte in ('copie', 'verification', 'remise'):
+                if sorte in self.derniers:
+                    self.derniers[sorte]['debrancher'] = None
+            return {'message': EJECTE}
         if cle == ('copie-nouveau', 'preparer'):
             self.disque_connu, self.disque_inconnu = True, False
             return {'message': 'Le disque est prêt : c’est maintenant le disque de secours.'}
+        if cle == ('copie-nouveau', 'debrancher'):
+            # Comme copie._debrancher : coupé, il disparaît ; la consigne est oubliée s'il n'y a plus
+            # d'autre disque branché (copie.oublier_consigne).
+            self.disque_inconnu = False
+            if not self.disque_connu:
+                for sorte in ('copie', 'verification', 'remise'):
+                    if sorte in self.derniers:
+                        self.derniers[sorte]['debrancher'] = None
+            return {'message': EJECTE}
         if cle == ('copie-nouveau', 'rien'):
             self.disque_inconnu = False
             return {'message': 'D’accord. Vous pouvez débrancher le disque quand vous voulez.'}
@@ -987,6 +1029,9 @@ class Maison:
             self.panne_jusqua = self.horloge() + DUREE_PANNE
             return {'message': f'Pendant {DUREE_PANNE} secondes, la HAKO répond comme si elle relançait '
                                'cette partie.'}
+        if cle == ('hako-essai', 'pas_ferme'):
+            self.pas_ferme = True
+            return {'message': 'La prochaine copie de secours finira sans pouvoir fermer le disque.'}
         if cle == ('hako-essai', 'brancher'):
             if self.travail is not None:
                 raise Refus(409, 'occupe', ATTENDRE_TRAVAIL)
@@ -1126,7 +1171,8 @@ class Gestionnaire(BaseHTTPRequestHandler):
             if route == 'travail':
                 travail = maison.avancer()
                 avec_session = maison.session_valide(jeton, geste=False)
-                return {'travail': travail, 'dernier': maison.dernier(avec_session)}
+                return {'travail': travail, 'dernier': maison.dernier(avec_session),
+                        'attente': maison.dernier(avec_session, DEBRANCHER_NON)}
             if route == 'session':
                 if methode == 'DELETE':
                     return maison.fermer_session(jeton)

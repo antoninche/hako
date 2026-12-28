@@ -19,7 +19,8 @@ long (sorte « export ») :
   5. copie chaque fichier dans « .<16 chiffres>.hako-partiel » (le moteur de la copie efface ces
      restes, et cette copie aussi, dossier par dossier), date de prise de vue posée, fsync, puis
      renommage, jamais par-dessus un fichier ; plus de 4 Gio vers FAT32 : sauté et compté ;
-  6. éjecte le disque. Fin : « 1 204 photos copiées. Vous pouvez débrancher la clé. »
+  6. éjecte le disque. Fin : « 1 204 photos copiées. Vous pouvez débrancher la clé. » (consigne
+     travaux.DEBRANCHER_OUI, ou DEBRANCHER_NON si le disque n'a pas pu être fermé) ;
 Rien n'est jamais effacé ni remplacé sur le disque, sauf les restes « .hako-partiel » ; rien n'est
 changé dans Immich.
 
@@ -61,11 +62,11 @@ from disques import OUVERTURE, PROTEGE, ErreurDisque
 from moteur_copie import (BLOC, LIMITE_FAT32, PARTIEL, PLEIN_DISQUE, PROBLEME_DISQUE, PROVISOIRE, TRANCHE,
                           avec_numero, cle, meme_version, nom_pour_disque, nombre, phrase_avancement,
                           taille_lisible)
-from travaux import Interruption
+from travaux import DEBRANCHER_NON, DEBRANCHER_OUI, PHRASE_RATE, Interruption, avec_consigne
 
 NOM = 'photos_export'
 RUBRIQUE = 'photos'
-SORTE = 'export'
+SORTE = photos_import.SORTE_EXPORT   # 'export'
 ORDRE = 40
 DOSSIER = 'Photos HAKO'
 PREFIXE_CONTENEUR = '/data/'
@@ -230,9 +231,17 @@ def phrase_fin(nombres, quoi, ejecte):
         illisibles = nombres['illisibles']
         phrase += (f' {nombre(illisibles)} {"photo ne se lit" if illisibles <= 1 else "photos ne se lisent"} '
                    'pas sur la HAKO. Si cela revient, écrivez-nous.')
-    phrase += f' Vous pouvez débrancher {quoi}.' if ejecte else ' La HAKO n’a pas pu fermer ce disque. ' \
-        'Ne le débranchez pas encore. Attendez une minute, puis appuyez sur «\u00a0Débrancher\u00a0».'
-    return phrase
+    return phrase + suite_debrancher(quoi, DEBRANCHER_OUI if ejecte else DEBRANCHER_NON)
+
+
+def suite_debrancher(quoi, consigne):
+    """Ce que la phrase de fin ajoute pour cette consigne (photos_import.consigne_disque) ; le bouton
+    nommé est celui de la carte (« Débrancher la clé »)."""
+    if consigne == DEBRANCHER_OUI:
+        return f' Vous pouvez débrancher {quoi}.'
+    if consigne == DEBRANCHER_NON:
+        return photos_import.pas_ferme(quoi)
+    return ''
 
 
 def nom_de_copie(nom, systeme):
@@ -591,19 +600,29 @@ def exporter(ctx, disque, choix, avancement, arret, monte=os.path.ismount):
         finally:
             arrivee.fermer()
     except Interruption as interruption:
-        ejecte = _ferme(ctx, disque, racine, bibliotheque)
-        suite = f' Vous pouvez débrancher {quoi}.' if ejecte else ''
-        raise Interruption(str(interruption) + suite) from None
+        consigne = photos_import.consigne_disque(ctx, disque, _ferme(ctx, disque, racine, bibliotheque))
+        raise avec_consigne(Interruption(str(interruption) + suite_debrancher(quoi, consigne)), consigne) \
+            from None
     except Refus as refus:
-        ejecte = _ferme(ctx, disque, racine, bibliotheque)
-        raise Refus(refus.statut, refus.code, refus.message + (f' Vous pouvez débrancher {quoi}.' if ejecte
-                                                               else '')) from None
+        consigne = photos_import.consigne_disque(ctx, disque, _ferme(ctx, disque, racine, bibliotheque))
+        message = photos_import.phrase_pas_ferme(refus.message, quoi) if consigne == DEBRANCHER_NON \
+            else refus.message + suite_debrancher(quoi, consigne)
+        raise avec_consigne(Refus(refus.statut, refus.code, message, **refus.plus), consigne) from None
+    except Exception as erreur:
+        # Ni Interruption ni Refus (défaut, erreur inattendue) : « raté », avec la consigne du disque.
+        consigne = photos_import.consigne_disque(ctx, disque, _ferme(ctx, disque, racine, bibliotheque))
+        if consigne is None:
+            raise
+        ctx.journal(f'copie de photos : pas allée au bout ({type(erreur).__name__})')
+        raise avec_consigne(Refus(500, 'rate', PHRASE_RATE + suite_debrancher(quoi, consigne)), consigne) \
+            from None
     except BaseException:
         _ferme(ctx, disque, racine, bibliotheque)
         raise
     ejecte = _ferme(ctx, disque, racine, bibliotheque)
     ctx.historique('photos copiées sur un disque', photos=nombres['copiees'], deja_la=nombres['deja_la'])
-    return {'phrase': phrase_fin(nombres, quoi, ejecte), 'nombres': nombres}
+    return {'phrase': phrase_fin(nombres, quoi, ejecte), 'nombres': nombres,
+            'debrancher': photos_import.consigne_disque(ctx, disque, ejecte)}
 
 
 def _ferme(ctx, disque, *descripteurs):

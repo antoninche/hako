@@ -9,8 +9,10 @@ Deux cartes :
                   (copie.branchement), oui tous les deux par défaut ;
   copie-branches  les autres disques branchés : « Utiliser ce disque pour la copie de secours » (rien
                   n'est effacé), « Préparer ce disque » (tout est effacé, confirmé en tapant EFFACER,
-                  après avoir montré la taille et le nombre de fichiers vus), et « Remettre… » si le
-                  disque porte une copie de secours (d'une autre HAKO, ou d'un disque oublié). Un disque
+                  après avoir montré la taille et le nombre de fichiers vus), « Remettre… » si le
+                  disque porte une copie de secours (d'une autre HAKO, ou d'un disque oublié), et
+                  « Débrancher le disque » quand aucun travail du module ne tourne (un refus peut le
+                  laisser là sans l'avoir fermé : FIN_PAS_FERME nomme ce bouton). Un disque
                   d'une autre HAKO (disque.json : « hako » n'est pas copie.hako) n'est jamais « utilisé »
                   (refusé aussi par le travail) : seulement « Remettre… » ou « Préparer ». Si l'identité
                   d'un disque change, ses bases sont rangées dans .hako/bases-precedentes/, jamais écrasées.
@@ -32,8 +34,10 @@ Travaux longs (ctx.travaux.lancer, « Ne débranchez pas le disque. ») :
                 au propriétaire de son dossier, puis occ files:scan --path. Rien n'est effacé ni
                 remplacé dans la HAKO.
 Une copie, une vérification ou une remise finit disque fermé (ctx.disques.demonter : tout est écrit,
-« Vous pouvez débrancher le disque. ») mais pas coupé : laissé branché, il sert à la copie de nuit, que
-la coupure (« Débrancher le disque », ctx.disques.ejecter) empêcherait jusqu'au prochain branchement.
+« Vous pouvez débrancher le disque. », consigne travaux.DEBRANCHER_OUI ; pas fermé : FIN_PAS_FERME et
+DEBRANCHER_NON, que la page montre même sans mot de passe) mais pas coupé : laissé branché, il sert
+à la copie de nuit, que la coupure (« Débrancher le disque », ctx.disques.ejecter) empêcherait
+jusqu'au prochain branchement.
 
 Copie de nuit (veille) : entre 3 h et 6 h, une fois par nuit (jour gardé dans copie.nuit_faite, jamais
 « 3 h 00 pile »), seulement si un disque de secours est branché et qu'aucun travail ne tourne : sinon
@@ -103,7 +107,7 @@ import personnes
 from contexte import ESPACE, Echec, Refus
 from disques import ErreurDisque
 from moteur_copie import ErreurCopie, Source, date_lisible, nombre, taille_lisible
-from travaux import Interruption, instant
+from travaux import DEBRANCHER_NON, PHRASE_ARRETE, PHRASE_RATE, Interruption, avec_consigne, consigne, instant
 
 NOM = 'copie'
 RUBRIQUE = 'copie'
@@ -178,6 +182,8 @@ EN_COURS = 'La HAKO utilise encore ce disque. Attendez la fin du travail en cour
 PAS_DE_COPIE = (f'Il n’y a pas encore de copie sur ce disque. Appuyez d’abord sur «{ESPACE}Copier '
                 f'maintenant{ESPACE}».')
 FIN_DEBRANCHER = 'Vous pouvez débrancher le disque.'
+ACTION_DEBRANCHER = {'id': 'debrancher', 'libelle': 'Débrancher le disque', 'style': 'normal',
+                     'confirmer': None, 'champs': []}
 FIN_PAS_FERME = (f'Ne débranchez pas encore le disque{ESPACE}: dans une minute, appuyez sur '
                  f'«{ESPACE}Débrancher le disque{ESPACE}».')
 SANS_PROTECTION = (f'Ce disque n’aura pas de mot de passe{ESPACE}: une personne qui l’emporte peut voir '
@@ -628,6 +634,13 @@ def _present(ctx, disque):
     return any(d.cle == disque.cle for d in _branches(ctx))
 
 
+def _parti(ctx, disque):
+    """Vrai seulement si la liste des disques se lit et que ce disque n'y est plus. Liste illisible
+    (disques.liste_ou_rien) : il est peut-être encore là, et ouvert."""
+    branches = None if ctx.disques is None else disques.liste_ou_rien(ctx.disques)
+    return branches is not None and all(d.cle != disque.cle for d in branches)
+
+
 def _travail_disque(ctx):
     """Vrai si un travail de ce module tourne (le disque est alors pris)."""
     courant = ctx.travaux.en_cours()
@@ -802,15 +815,60 @@ def _fermer(ctx, disque):
     return _present(ctx, disque)
 
 
+def _apres_fermeture(ctx, disque, erreur, ferme=None):
+    """L'erreur à lever par un travail qui a ouvert le disque, une fois celui-ci fermé (ferme : ce qu'a
+    rendu _fermer ; None : le fermer maintenant).
+
+    Disque pas fermé et pas parti (encore branché, ou liste des disques illisible) : la phrase finit par
+    FIN_PAS_FERME, sans son conseil « Débranchez-le » (disques.sans_debranchez), la consigne est
+    DEBRANCHER_NON ; une erreur qui n'est ni un Refus ni une Interruption (erreur d'E/S, défaut) devient
+    un Refus qui le dit. Fermé, ou parti (débranché pendant le travail : DEBRANCHE_COPIE le dit déjà) :
+    l'erreur telle quelle.
+    """
+    if ferme is None:
+        ferme = _fermer(ctx, disque)
+    if ferme or not isinstance(erreur, Exception) or _parti(ctx, disque):
+        return erreur
+    if isinstance(erreur, Refus):
+        message = f'{disques.sans_debranchez(erreur.message)} {FIN_PAS_FERME}'
+        nouvelle = Refus(erreur.statut, erreur.code, message, **erreur.plus)
+    elif isinstance(erreur, Interruption):
+        nouvelle = Interruption(f'{str(erreur) or PHRASE_ARRETE} {FIN_PAS_FERME}')
+    else:
+        # Seuls les messages d'Echec sont sûrs (comme travaux) ; les autres peuvent citer un nom de fichier.
+        detail = str(erreur) if isinstance(erreur, Echec) else type(erreur).__name__
+        ctx.journal(f'copie : travail pas allé au bout ({detail})')
+        nouvelle = Refus(500, 'rate', f'{PHRASE_RATE} {FIN_PAS_FERME}')
+    return avec_consigne(nouvelle, DEBRANCHER_NON)
+
+
+def oublier_consigne(ctx, sauf=None):
+    """Plus aucun disque branché (sauf, la clé de celui qu'on vient de débrancher, ne compte pas) : la
+    consigne de fin des travaux de ce module ne vaut plus (travaux.oublier_consigne).
+
+    Un autre disque encore branché la garde : la consigne ne dit pas de quel disque elle parle, et mieux
+    vaut un « Ne débranchez pas encore » de trop qu'un disque ouvert débranché. Liste illisible
+    (montages illisibles compris : disques.liste_ou_rien) : rien.
+    """
+    if ctx.disques is None:
+        return
+    branches = disques.liste_ou_rien(ctx.disques)
+    if branches is not None and not any(d.cle != sauf for d in branches):
+        ctx.travaux.oublier_consigne(SORTES)
+
+
 def _controler(ctx, disque):
     """Contrôle léger d'un disque débranché en pleine copie (disques.reparer), disque fermé avant."""
+    ferme = False
     try:
         with _OUVERTURE:
             ctx.disques.demonter(disque)
+            ferme = True
             verdict = ctx.disques.reparer(disque)
     except ErreurDisque as erreur:
         ctx.journal(f'copie : contrôle du disque refusé ({erreur.detail or "sans détail"})')
-        raise Refus(409, 'disque', erreur.message) from None
+        # Pas fermé : la phrase (disques.FERMETURE) dit de ne pas le débrancher, la consigne aussi.
+        raise avec_consigne(Refus(409, 'disque', erreur.message), None if ferme else DEBRANCHER_NON) from None
     ctx.journal(f'copie : disque contrôlé ({"réparé" if verdict == "repare" else "propre"})')
 
 
@@ -1002,20 +1060,19 @@ def faire_copie(ctx, disque, entree, avancement, arret, point=None):
     avancement(etape=moteur_copie.ETAPE_PREPARATION, phrase='Préparation de la copie.')
     try:
         sources = _sources(ctx, systeme)
-    except Refus:
-        if point is not None:
-            _fermer(ctx, disque)
-        raise
+    except Refus as refus:
+        if point is None:
+            raise
+        raise _apres_fermeture(ctx, disque, refus) from None
     if point is None:
         if entree.get('controler'):
             _controler(ctx, disque)
         point = _ouvrir(ctx, disque, True)
         identite = lire_json_sur(point, [DOSSIER, TECHNIQUE], IDENTITE) or {}
         if identite.get('id') != entree['id']:
-            _fermer(ctx, disque)
-            raise Refus(409, 'autre_disque', AUTRE_DISQUE)
+            raise _apres_fermeture(ctx, disque, Refus(409, 'autre_disque', AUTRE_DISQUE))
     _modifier(ctx, entree['id'], controler=True, etat='en cours')
-    ferme, etat = False, 'ratee'
+    ferme, etat = None, 'ratee'
     try:
         try:
             ratees = sauver_bases(ctx, point, arret)
@@ -1033,25 +1090,29 @@ def faire_copie(ctx, disque, entree, avancement, arret, point=None):
             total, libre = moteur_copie.place(point)
         except Interruption:
             etat = 'interrompue'
-            if not _present(ctx, disque):
+            if _parti(ctx, disque):
                 raise Interruption(DEBRANCHE_COPIE) from None
             raise
         except ErreurCopie as erreur:
             ctx.journal(f'copie : pas allée au bout ({erreur.detail})')
-            if not _present(ctx, disque):
+            if _parti(ctx, disque):
                 etat = 'interrompue'
                 raise Interruption(DEBRANCHE_COPIE) from None
             raise Refus(409, erreur.cause, erreur.message) from None
         except OSError as erreur:
-            if not _present(ctx, disque):
+            if _parti(ctx, disque):
                 etat = 'interrompue'
                 raise Interruption(DEBRANCHE_COPIE) from None
             raise _erreur_ecriture(ctx, erreur) from None
         etat = bilan['etat']
         if ratees and etat == 'complete':
             etat = 'a refaire'      # les bases des photos ou des fichiers manquent : pas une copie complète
-    finally:
+    except Exception as erreur:  # noqa: BLE001 : Interruption, Refus, ou erreur inattendue
         ferme = _fermer(ctx, disque)
+        raise _apres_fermeture(ctx, disque, erreur, ferme) from None
+    finally:
+        if ferme is None:
+            ferme = _fermer(ctx, disque)
         _modifier(ctx, entree['id'], etat=etat, copie=_date(ctx), **({'controler': False} if ferme else {}))
     maintenant = _date(ctx)
     changes = {'total': total, 'libre': libre, 'bases': ratees == 0}
@@ -1066,7 +1127,8 @@ def faire_copie(ctx, disque, entree, avancement, arret, point=None):
     nombres['bases_ratees'] = ratees
     if verification is not None:
         nombres['relus'] = verification['relus']
-    return {'phrase': phrase_copie(bilan, ratees, verification, ferme), 'nombres': nombres}
+    return {'phrase': phrase_copie(bilan, ratees, verification, ferme), 'nombres': nombres,
+            'debrancher': consigne(ferme)}
 
 
 def lancer_copie(ctx, entree, disque):
@@ -1105,8 +1167,7 @@ def lancer_nouveau(ctx, vu, nom, effacer):
         ancienne = lire_json_sur(point, [DOSSIER, TECHNIQUE], IDENTITE)
         if autre_hako(ctx, ancienne):
             # Lu de nouveau, disque ouvert : la copie d'une autre HAKO n'est jamais remplacée.
-            _fermer(ctx, disque)
-            raise Refus(409, 'autre_hako', AUTRE_HAKO)
+            raise _apres_fermeture(ctx, disque, Refus(409, 'autre_hako', AUTRE_HAKO))
         entree = {'id': secrets.token_hex(16), 'cle': disque.cle, 'nom': nom, 'ajoute': _date(ctx),
                   'branche': _date(ctx), 'copie': None, 'complete': None, 'etat': None, 'total': None,
                   'libre': None, 'verifie': None, 'bases': True, 'controler': False}
@@ -1117,13 +1178,11 @@ def lancer_nouveau(ctx, vu, nom, effacer):
                             {'version': 1, 'id': entree['id'], 'hako': numero_hako(ctx),
                              'nom_hako': socket.gethostname(), 'date': entree['ajoute']})
         except OSError as erreur:
-            _fermer(ctx, disque)
-            raise _erreur_ecriture(ctx, erreur) from None
+            raise _apres_fermeture(ctx, disque, _erreur_ecriture(ctx, erreur)) from None
         with _VERROU:
             liste = connus(ctx)
             if len(liste) >= MAX_DISQUES:
-                _fermer(ctx, disque)
-                raise Refus(409, 'deux_disques', DEJA_DEUX)
+                raise _apres_fermeture(ctx, disque, Refus(409, 'deux_disques', DEJA_DEUX))
             _ecrire_connus(ctx, [*liste, entree])
         ctx.historique('disque de secours ajouté')
         ctx.journal('copie : disque de secours ajouté')
@@ -1140,7 +1199,7 @@ def lancer_verification(ctx, entree, disque):
         if (_connu(ctx, entree['id']) or entree).get('controler'):
             _controler(ctx, actuel)
         point = _ouvrir(ctx, actuel, True)
-        ferme = False
+        ferme = None
         try:
             identite = lire_json_sur(point, [DOSSIER, TECHNIQUE], IDENTITE) or {}
             if identite.get('id') != entree['id']:
@@ -1155,11 +1214,15 @@ def lancer_verification(ctx, entree, disque):
                                                              interruption=Interruption)
             except ErreurCopie as erreur:
                 ctx.journal(f'copie : vérification pas allée au bout ({erreur.detail})')
-                if not _present(ctx, actuel):
+                if _parti(ctx, actuel):
                     raise Interruption(DEBRANCHE_TRAVAIL) from None
                 raise Refus(409, erreur.cause, erreur.message) from None
-        finally:
+        except Exception as erreur:  # noqa: BLE001 : Interruption, Refus, ou erreur inattendue
             ferme = _fermer(ctx, actuel)
+            raise _apres_fermeture(ctx, actuel, erreur, ferme) from None
+        finally:
+            if ferme is None:
+                ferme = _fermer(ctx, actuel)
             if ferme:
                 _modifier(ctx, entree['id'], controler=False)
         changes = {'verifie': _date(ctx)}
@@ -1168,7 +1231,8 @@ def lancer_verification(ctx, entree, disque):
         _modifier(ctx, entree['id'], **changes)
         ctx.historique('copie de secours vérifiée', relus=resultat['relus'],
                        ecarts=resultat['ecarts'] + resultat['manquants'])
-        return {'phrase': phrase_verification(resultat, ferme), 'nombres': resultat}
+        return {'phrase': phrase_verification(resultat, ferme), 'nombres': resultat,
+                'debrancher': consigne(ferme)}
 
     return ctx.travaux.lancer(SORTE_VERIFICATION, TITRE_VERIFICATION, travail, debrancher=DEBRANCHER)
 
@@ -1226,38 +1290,44 @@ def lancer_remise(ctx, disque, vu, choix):
         actuel = _actuel(ctx, cle)
         point = _ouvrir(ctx, actuel, False)
         nombres = dict.fromkeys(('photos', 'deja_la', 'refusees', 'illisibles', 'fichiers', 'sautes'), 0)
+        ferme = None
         try:
-            for nom, ident in choix.items():
-                personne = par_id.get(ident)
-                if personne is None:
-                    continue
-                if nom in vu['photos']:
-                    rendu = remettre_photos(ctx, point, nom, personne.id, avancement, arret)
-                    if rendu:
-                        nombres['photos'] += rendu.get('envoyees', 0)
-                        for cle_rendu in ('deja_la', 'refusees', 'illisibles'):
-                            nombres[cle_rendu] += rendu.get(cle_rendu, 0)
-                uid = uids.get(personne.adresse.lower())
-                if nom in vu['fichiers_dossiers'] and uid is not None:
-                    rendu = remettre_fichiers(ctx, point, nom, uid, date, avancement, arret)
-                    if rendu:
-                        nombres['fichiers'] += rendu.get('copies', 0)
-                        nombres['sautes'] += rendu.get('sautes', 0) + rendu.get('illisibles', 0)
-        except ErreurCopie as erreur:
-            ctx.journal(f'copie : remise pas allée au bout ({erreur.detail})')
-            raise Refus(409, erreur.cause, erreur.message) from None
-        except Echec as erreur:
-            # Immich ne répond plus, ou la clé de l'envoi n'a pas pu être créée.
-            ctx.journal(f'copie : remise des photos pas allée au bout ({erreur})')
-            raise Refus(503, 'photos', PHOTOS_PAS_REMISES) from None
-        except OSError:
-            if not _present(ctx, actuel):
-                raise Interruption(DEBRANCHE_TRAVAIL) from None
-            raise
-        finally:
+            try:
+                for nom, ident in choix.items():
+                    personne = par_id.get(ident)
+                    if personne is None:
+                        continue
+                    if nom in vu['photos']:
+                        rendu = remettre_photos(ctx, point, nom, personne.id, avancement, arret)
+                        if rendu:
+                            nombres['photos'] += rendu.get('envoyees', 0)
+                            for cle_rendu in ('deja_la', 'refusees', 'illisibles'):
+                                nombres[cle_rendu] += rendu.get(cle_rendu, 0)
+                    uid = uids.get(personne.adresse.lower())
+                    if nom in vu['fichiers_dossiers'] and uid is not None:
+                        rendu = remettre_fichiers(ctx, point, nom, uid, date, avancement, arret)
+                        if rendu:
+                            nombres['fichiers'] += rendu.get('copies', 0)
+                            nombres['sautes'] += rendu.get('sautes', 0) + rendu.get('illisibles', 0)
+            except ErreurCopie as erreur:
+                ctx.journal(f'copie : remise pas allée au bout ({erreur.detail})')
+                raise Refus(409, erreur.cause, erreur.message) from None
+            except Echec as erreur:
+                # Immich ne répond plus, ou la clé de l'envoi n'a pas pu être créée.
+                ctx.journal(f'copie : remise des photos pas allée au bout ({erreur})')
+                raise Refus(503, 'photos', PHOTOS_PAS_REMISES) from None
+            except OSError:
+                if _parti(ctx, actuel):
+                    raise Interruption(DEBRANCHE_TRAVAIL) from None
+                raise
+        except Exception as erreur:  # noqa: BLE001 : Interruption, Refus, ou erreur inattendue
             ferme = _fermer(ctx, actuel)
+            raise _apres_fermeture(ctx, actuel, erreur, ferme) from None
+        finally:
+            if ferme is None:
+                ferme = _fermer(ctx, actuel)
         ctx.historique('photos et fichiers remis', photos=nombres['photos'], fichiers=nombres['fichiers'])
-        return {'phrase': phrase_remise(nombres, ferme), 'nombres': nombres}
+        return {'phrase': phrase_remise(nombres, ferme), 'nombres': nombres, 'debrancher': consigne(ferme)}
 
     return ctx.travaux.lancer(SORTE_REMISE, TITRE_REMISE, travail, debrancher=DEBRANCHER)
 
@@ -1345,8 +1415,7 @@ def _actions_connu(ctx, entree, disque, gens):
                 'confirmer': None, 'champs': []}]
     if not _travail_disque(ctx):
         actions += _action_remettre(gens, regarder(ctx, disque, compter=False))
-    actions += [{'id': 'debrancher', 'libelle': 'Débrancher le disque', 'style': 'normal', 'confirmer': None,
-                 'champs': []}, oublier]
+    actions += [dict(ACTION_DEBRANCHER), oublier]
     return actions
 
 
@@ -1396,6 +1465,9 @@ def _element_branche(ctx, disque, gens, plein):
                                       'bouton': 'Effacer et préparer le disque', 'taper': 'EFFACER'}})
     if vu is not None and (vu['identite'] or vu['dossiers']):
         actions += _action_remettre(gens, vu)
+    if not _travail_disque(ctx):
+        # FIN_PAS_FERME le nomme : un refus (autre HAKO, écriture impossible…) laisse le disque ici.
+        actions.append(dict(ACTION_DEBRANCHER))
     return {'id': element_branche(disque), 'titre': titre, 'texte': texte, 'etat': None, 'actions': actions}
 
 
@@ -1519,15 +1591,7 @@ def _agir_connu(ctx, action, element, champs):
         lancer_verification(ctx, entree, disque)
         return {'message': 'La vérification commence.', 'travail': True}
     if action == 'debrancher':
-        if _travail_disque(ctx):
-            raise Refus(409, 'occupe', EN_COURS)
-        try:
-            message = ctx.disques.ejecter(disque)
-        except ErreurDisque as erreur:
-            ctx.journal(f'copie : disque pas coupé ({erreur.detail or "sans détail"})')
-            raise Refus(409, 'disque', erreur.message) from None
-        _oublier_regard(disque)
-        return {'message': message}
+        return {'message': _debrancher(ctx, disque)}
     if action == 'remettre':
         vu = regarder(ctx, disque, compter=False)
         if vu is None:
@@ -1537,11 +1601,34 @@ def _agir_connu(ctx, action, element, champs):
     raise Refus(404, 'inconnu', 'La HAKO ne connaît pas cette demande.')
 
 
+def _debrancher(ctx, disque):
+    """« Débrancher le disque » : ferme et coupe le disque, puis oublie la consigne ; rend la phrase."""
+    if _travail_disque(ctx):
+        raise Refus(409, 'occupe', EN_COURS)
+    try:
+        message = ctx.disques.ejecter(disque)
+    except ErreurDisque as erreur:
+        ctx.journal(f'copie : disque pas coupé ({erreur.detail or "sans détail"})')
+        raise Refus(409, 'disque', erreur.message) from None
+    _oublier_regard(disque)
+    oublier_consigne(ctx, sauf=disque.cle)    # « Ne débranchez pas encore » ne vaut plus
+    return message
+
+
 def _agir_branche(ctx, action, element, champs):
     with _MEMOIRE:
         vu_disque = _MONTRES.get(element)
     if vu_disque is None:
         raise Refus(409, 'perime', personnes.MESSAGE_PERIME)
+    if action == 'debrancher':
+        # Le disque tel qu'il est branché maintenant (la clé ne change pas) : parti, rien à fermer.
+        actuel = next((d for d in _branches(ctx) if d.cle == vu_disque.cle), None)
+        if actuel is None:
+            raise Refus(409, 'debranche', disques.DEBRANCHE)
+        message = _debrancher(ctx, actuel)
+        with _MEMOIRE:
+            _MONTRES.pop(element, None)
+        return {'message': message}
     if action in ('utiliser', 'preparer'):
         if len(connus(ctx)) >= MAX_DISQUES:
             raise Refus(409, 'deux_disques', DEJA_DEUX)
@@ -1683,6 +1770,7 @@ def _reprendre_branchement(ctx):
 
 
 def veille(ctx, maintenant):
+    oublier_consigne(ctx)           # le disque pas fermé a été débranché depuis : rien à attendre
     if ctx.reglages.lire(CLE_MAINTENANCE) and not _travail_disque(ctx):
         couper_maintenance(ctx)     # jamais pendant une copie : sa base est peut-être en cours d'export
     _reprendre_branchement(ctx)

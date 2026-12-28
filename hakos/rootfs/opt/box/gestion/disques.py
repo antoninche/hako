@@ -5,6 +5,7 @@ Bibliothèque standard de Python seulement.
 
   Disques(executer, sysfs, dev, points, montages, horloge, dormir, boucles)
     .liste()                      disques USB branchés, jamais celui du système
+    .liste_sure()                 la même, ou None quand mountinfo ne se lit pas (liste() rend alors [])
     .monter(disque, ecriture)     ouvre la partition principale sous points/<clé> ; lecture seule par défaut
     .point(disque)                dossier où le disque s'ouvre
     .demonter(disque)             écrit ce qui reste, puis ferme
@@ -185,6 +186,24 @@ class Montage:
     lecture_seule: bool
     systeme: str
     source: str
+
+
+def liste_ou_rien(disques):
+    """Les disques branchés, ou None quand on ne le sait pas : liste_sure() de Disques (ou liste() d'un
+    objet qui n'a qu'elle, comme ceux des essais) ; une erreur en la lisant, None aussi."""
+    try:
+        sure = getattr(disques, 'liste_sure', None)
+        trouves = sure() if sure is not None else disques.liste()
+        return None if trouves is None else list(trouves)
+    except Exception:  # noqa: BLE001 : on ne sait pas ce qui est branché
+        return None
+
+
+def sans_debranchez(message):
+    """La phrase sans son conseil « Débranchez-le, … » : quand le disque n'a pas pu être fermé, la fin dit
+    « Ne le débranchez pas encore », et les deux se contrediraient."""
+    debut = message.find(' Débranchez-le,')
+    return message if debut < 0 else message[:debut]
 
 
 def lancer(arguments, delai):
@@ -616,9 +635,16 @@ class Disques:
 
     def liste(self):
         """Disques USB branchés, triés par nom. Jamais le disque du système ni un disque pris ailleurs."""
+        trouves = self.liste_sure()
+        return [] if trouves is None else trouves   # sans savoir quel est le disque du système, rien
+
+    def liste_sure(self):
+        """Comme liste(), mais None quand les montages ne se lisent pas (ou sans celui de /) : alors on ne
+        sait pas ce qui est branché, et « aucun disque » ne doit pas passer pour « disque débranché »
+        (consigne « Ne débranchez pas encore », liste_ou_rien)."""
         montages = self._lire_montages()
         if montages is None or not any(m.point == '/' for m in montages):
-            return []   # sans savoir quel est le disque du système, rien n'est montré
+            return None
         occupes = self._peripheriques([m for m in montages if not self._a_nous(m)])
         noms = self._noms_block()
         trouves = []

@@ -10,6 +10,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from test_envoi_photos import (ID_ALBUM, ID_LEA, ID_MARC, DockerSql, FilEssai, SessionEssai, contexte_essai,
                                disque_essai, ecrire)
@@ -17,10 +18,10 @@ from test_envoi_photos import (ID_ALBUM, ID_LEA, ID_MARC, DockerSql, FilEssai, S
 import photos_export
 import photos_import
 from contexte import Refus
-from disques import OUVERTURE, PROTEGE
+from disques import FERMETURE, OUVERTURE, PROTEGE
 from moteur_copie import LIMITE_FAT32
 from photos_export import Choix
-from travaux import Interruption
+from travaux import PHRASE_RATE, Interruption
 
 ID_LEA2 = '7c6b5a49-3e2d-4f1a-9b8c-0d1e2f3a4b5c'   # une deuxième Léa
 NOEL = 1798189200          # 2026-12-25 09:00:00 UTC
@@ -118,6 +119,7 @@ class Copie(unittest.TestCase):
     def test_copie_en_dossiers_puis_rien_en_double(self):
         fin = self.exporter()
         self.assertEqual(fin['phrase'], '3 photos copiées. Vous pouvez débrancher la clé.')
+        self.assertEqual(fin['debrancher'], 'oui')
         self.assertEqual(self.fichiers(), ['Photos HAKO/Léa/2025/été_.jpg',
                                            'Photos HAKO/Léa/2026/IMG_0001.jpg',
                                            'Photos HAKO/Léa/2026/img_0001 (2).JPG'])
@@ -166,6 +168,7 @@ class Copie(unittest.TestCase):
         self.assertTrue(refus.exception.message.startswith(
             'Il n’y a pas assez de place sur la clé\u00a0: il faut '))
         self.assertTrue(refus.exception.message.endswith('Vous pouvez débrancher la clé.'))
+        self.assertEqual(refus.exception.debrancher, 'oui')
         self.assertEqual(self.fichiers(), [])
 
     def test_disque_pas_ouvert(self):
@@ -197,7 +200,44 @@ class Copie(unittest.TestCase):
         self.assertEqual(str(arret.exception), 'La copie s’est arrêtée. 0 photo copiée sur 3. Les '
                                                'photos déjà copiées restent sur le disque. Vous pouvez '
                                                'débrancher la clé.')
+        self.assertEqual(arret.exception.debrancher, 'oui')
         self.assertEqual(self.ctx.disques.ejectes, ['cle-carte'])
+
+    def test_disque_pas_ferme_la_consigne_dit_de_ne_pas_debrancher(self):
+        self.ctx.disques.panne_ejection = FERMETURE
+        fin = self.exporter()
+        self.assertIn('Ne le débranchez pas encore.', fin['phrase'])
+        self.assertEqual(fin['debrancher'], 'non')
+        self.assertTrue(fin['phrase'].endswith('appuyez sur «\u00a0Débrancher la clé\u00a0».'), fin['phrase'])
+
+    def test_arret_ou_refus_disque_pas_ferme_la_consigne_le_dit(self):
+        # Avant : rien n'était dit (consigne None) ; le disque, encore branché, n'est pas fermé.
+        self.ctx.disques.panne_ejection = FERMETURE
+        with self.assertRaises(Interruption) as arret:
+            self.exporter(arret=lambda: True)
+        self.assertIn('Ne le débranchez pas encore.', str(arret.exception))
+        self.assertEqual(arret.exception.debrancher, 'non')
+        with self.assertRaises(Refus) as refus:
+            self.exporter(monte=lambda _: False)
+        # OUVERTURE dit « Débranchez-le, attendez 10 secondes » : retiré, il contredirait la suite.
+        self.assertEqual(refus.exception.message, 'La HAKO n’a pas pu ouvrir ce disque.'
+                         + photos_import.pas_ferme('la clé'))
+        self.assertTrue(OUVERTURE.startswith('La HAKO n’a pas pu ouvrir ce disque. Débranchez-le,'))
+        self.assertEqual(refus.exception.debrancher, 'non')
+        # Plus dans la liste des disques : parti, rien à attendre.
+        self.ctx.disques.branches = []
+        with self.assertRaises(Interruption) as arret:
+            self.exporter(arret=lambda: True)
+        self.assertNotIn('débranch', str(arret.exception))
+        self.assertIsNone(arret.exception.debrancher)
+
+    def test_erreur_inattendue_disque_pas_ferme_la_consigne_le_dit(self):
+        self.ctx.disques.panne_ejection = FERMETURE
+        with mock.patch.object(photos_export, 'planifier', side_effect=ValueError('IMG_Léa')), \
+                self.assertRaises(Refus) as refus:
+            self.exporter()
+        self.assertEqual((refus.exception.message, refus.exception.debrancher),
+                         (PHRASE_RATE + photos_import.pas_ferme('la clé'), 'non'))
 
     def test_disque_ejecte_oublie_par_la_lecture(self):
         photos_import._noter(self.disque.cle, etat='lue', photos=2, videos=0, carte=True, libre=10 ** 9)

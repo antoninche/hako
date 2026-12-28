@@ -4,6 +4,7 @@ Vrais fichiers dans des dossiers provisoires (commun.Banc) ; exFAT n'est simulé
 noms. Lancer : cd tests/gestion_moteur && python3 -B -m unittest -q
 """
 
+import errno
 import hashlib
 import json
 import os
@@ -867,7 +868,12 @@ class RemiseDansLaHako(unittest.TestCase):
 
     def test_dossiers_manquants_crees_et_nom_trop_long_raccourci(self):
         long = 'é' * 200 + '.txt'                          # 404 octets : trop long pour la HAKO (ext4)
-        ecrire(self.disque / long, 'long')
+        try:
+            ecrire(self.disque / long, 'long')               # possible sur exFAT et APFS (255 caractères)
+        except OSError as erreur:
+            if erreur.errno != errno.ENAMETOOLONG:
+                raise
+            self.skipTest('le dossier temporaire refuse ce nom (ext4 sous Linux : 255 octets)')
         cible = self.cible / 'Remis depuis la copie' / 'Fichiers'
         bilan = copier_vers_hako(self.disque, cible, proprietaire=(os.getuid(), os.getgid()))
         self.assertEqual((bilan['copies'], bilan['renommes']), (4, 1))

@@ -8,18 +8,21 @@ avec une horloge injectée ; les formes de réponse sont comparées à celles du
 import http.client
 import json
 import re
+import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from commun import NGINX, SITE, Horloge, charger_page_essai
+from commun import DEPOT, NGINX, SITE, Horloge, charger_page_essai
 
 ESSAI = charger_page_essai()
 
 import gestion  # noqa: E402 : chemin du code de la box posé par la page d'essai
 import session  # noqa: E402
+import travaux  # noqa: E402
 from travaux import Travaux  # noqa: E402
 
 HOTE = 'hako.local'
@@ -91,10 +94,67 @@ class FausseApi(unittest.TestCase):
     def test_sans_le_mot_de_passe_le_dernier_travail_n_a_pas_sa_phrase(self):
         statut, _, corps = self.appel('GET', '/api/gestion/travail')
         self.assertEqual(statut, 200)
-        self.assertEqual(set(corps['dernier']), {'sorte', 'fin', 'resultat'})
+        self.assertEqual(set(corps['dernier']), set(gestion.CLES_DERNIER_PUBLIQUES))
+        self.assertNotIn('phrase', corps['dernier'])
         jeton = self.ouvrir()
         statut, _, corps = self.appel('GET', '/api/gestion/travail', entetes={'X-Hako-Session': jeton})
         self.assertIn('phrase', corps['dernier'])
+
+    def test_la_consigne_de_debrancher_survit_a_la_fin_de_la_session(self):
+        # Comme le service : sans session, ni phrase ni prénom, mais la consigne fixe de fin.
+        jeton = self.ouvrir()
+        session_ = {'X-Hako-Session': jeton}
+        demande = {'carte': 'hako-essai', 'action': 'pas_ferme', 'element': None, 'champs': {}}
+        self.assertEqual(self.appel('POST', '/api/gestion/agir', demande, session_)[0], 200)
+        demande = {'carte': 'copie-disque', 'action': 'copier', 'element': None, 'champs': {}}
+        self.assertEqual(self.appel('POST', '/api/gestion/agir', demande, session_)[0], 200)
+        self.horloge.avancer(2 * 3600)      # la session a fini avant la copie
+        statut, _, corps = self.appel('GET', '/api/gestion/travail', entetes=session_)
+        self.assertEqual(statut, 200)
+        dernier = corps['dernier']
+        self.assertEqual(dernier, {'sorte': 'copie', 'fin': dernier['fin'], 'resultat': 'fini',
+                                   'titre': 'Copie de secours', 'debrancher': travaux.DEBRANCHER_NON})
+        self.assertIn(dernier['debrancher'], travaux.CONSIGNES)
+        session_ = {'X-Hako-Session': self.ouvrir()}
+        statut, _, corps = self.appel('GET', '/api/gestion/travail', entetes=session_)
+        self.assertTrue(corps['dernier']['phrase'].endswith(ESSAI.FIN_PAS_FERME))
+        # « Débrancher le disque » fait : la consigne est oubliée, comme copie.oublier_consigne.
+        demande = {'carte': 'copie-disque', 'action': 'debrancher', 'element': None, 'champs': {}}
+        statut, _, corps = self.appel('POST', '/api/gestion/agir', demande, session_)
+        self.assertEqual((statut, corps['message']), (200, ESSAI.EJECTE))
+        dernier = self.appel('GET', '/api/gestion/travail')[2]['dernier']
+        self.assertEqual((dernier['sorte'], dernier['debrancher']), ('copie', None))
+        # Un rangement : sa phrase cite un prénom, jamais rendu sans session.
+        demande = {'carte': 'photos-carte', 'action': 'ranger', 'element': None,
+                   'champs': {'personne': 'p1'}}
+        jeton = self.ouvrir()
+        self.appel('POST', '/api/gestion/agir', demande, {'X-Hako-Session': jeton})
+        self.horloge.avancer(2 * 3600)
+        corps = self.appel('GET', '/api/gestion/travail')[2]
+        self.assertEqual((corps['dernier']['sorte'], corps['dernier']['debrancher']), ('rangement', 'oui'))
+        for prenom in ('Léa', 'Marc', 'Tom', 'Zoé'):
+            self.assertNotIn(prenom, json.dumps(corps, ensure_ascii=False))
+
+    def test_attente_garde_le_dernier_non_comme_le_service(self):
+        # Comme gestion.travail : « attente » est la dernière fin en « non », même si un rangement finit
+        # après ; sans session, les mêmes clés que « dernier ».
+        session_ = {'X-Hako-Session': self.ouvrir()}
+        for carte, action in (('hako-essai', 'pas_ferme'), ('copie-disque', 'copier')):
+            demande = {'carte': carte, 'action': action, 'element': None, 'champs': {}}
+            self.assertEqual(self.appel('POST', '/api/gestion/agir', demande, session_)[0], 200)
+        self.horloge.avancer(60)
+        self.appel('GET', '/api/gestion/travail', entetes=session_)
+        demande = {'carte': 'photos-carte', 'action': 'ranger', 'element': None, 'champs': {'personne': 'p1'}}
+        self.assertEqual(self.appel('POST', '/api/gestion/agir', demande, session_)[0], 200)
+        self.horloge.avancer(60)
+        corps = self.appel('GET', '/api/gestion/travail')[2]
+        self.assertEqual(corps['dernier']['sorte'], 'rangement')
+        self.assertEqual((corps['attente']['sorte'], corps['attente']['debrancher']), ('copie', 'non'))
+        self.assertEqual(set(corps['attente']), set(gestion.CLES_DERNIER_PUBLIQUES))
+        self.assertIn('phrase', self.appel('GET', '/api/gestion/travail', entetes=session_)[2]['attente'])
+        demande = {'carte': 'copie-disque', 'action': 'debrancher', 'element': None, 'champs': {}}
+        self.assertEqual(self.appel('POST', '/api/gestion/agir', demande, session_)[0], 200)
+        self.assertIsNone(self.appel('GET', '/api/gestion/travail')[2]['attente'])
 
     def test_fermer_la_session_demande_x_requested_with(self):
         jeton = self.ouvrir()
@@ -271,6 +331,72 @@ class QrCode(unittest.TestCase):
             ESSAI.qr_code('x' * 300)
 
 
+class FinDuTravailEnDirect(unittest.TestCase):
+    """lireTravail() de gerer.js, joué par node (tests/page/page_travail.js) : ce que montre la bande."""
+
+    SOIR = '2026-12-27T19:00:00+00:00'      # une copie à la main, le soir
+    MATIN = '2026-12-28T03:10:00+00:00'     # la copie de nuit
+    LECTURE = '2026-12-28T08:00:00+00:00'   # la lecture d'une clé
+    IMPORT = {'sorte': 'import', 'fin': '2026-12-28T07:50:00+00:00', 'resultat': 'rate',
+              'titre': 'Rangement des photos d’un disque', 'debrancher': travaux.DEBRANCHER_NON}
+
+    def setUp(self):
+        if shutil.which('node') is None:
+            self.skipTest('node absent')
+
+    def jouer(self, reponses, suivi=None, heure='2026-12-28T08:00:10+00:00'):
+        scenario = {'suivi': suivi or {}, 'reponses': reponses,
+                    'heure': int(datetime.fromisoformat(heure).timestamp() * 1000)}
+        fini = subprocess.run(['node', str(DEPOT / 'tests' / 'page' / 'page_travail.js'),
+                               str(SITE / 'gerer' / 'gerer.js'), json.dumps(scenario)],
+                              capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(fini.returncode, 0, fini.stderr)
+        return json.loads(fini.stdout)
+
+    def fin(self, sorte, date, debrancher, titre='Lecture d’un disque branché'):
+        return {'sorte': sorte, 'fin': date, 'resultat': 'fini', 'titre': titre, 'debrancher': debrancher}
+
+    def test_ne_debranchez_pas_reste_quand_un_autre_travail_finit_apres(self):
+        # Une carte pas fermée ('non'), puis la lecture d'une autre clé, lancée seule, qui finit après.
+        lecture = self.fin('lecture_disque', self.LECTURE, None)
+        suivi = {'enCours': True, 'sorte': 'lecture_disque', 'titre': 'Lecture d’un disque branché'}
+        for avant in (suivi, None):          # page qui suit la lecture en direct, puis page rechargée
+            with self.subTest(en_direct=avant is not None):
+                vu, = self.jouer([{'travail': None, 'dernier': lecture, 'attente': self.IMPORT}], avant)
+                self.assertTrue(vu['bande'])
+                self.assertEqual((vu['titre'], vu['fin']),
+                                 (self.IMPORT['titre'], 'import|' + self.IMPORT['fin']))
+                self.assertTrue(vu['debrancher'].startswith('Ne débranchez pas encore le disque'), vu)
+
+    def test_la_copie_de_nuit_ne_dit_pas_vous_pouvez_debrancher_par_dessus(self):
+        nuit = self.fin('copie', self.LECTURE, travaux.DEBRANCHER_OUI, 'Copie de secours')
+        suivi = {'enCours': True, 'sorte': 'copie', 'titre': 'Copie de secours'}
+        vu, = self.jouer([{'travail': None, 'dernier': nuit, 'attente': self.IMPORT}], suivi)
+        self.assertTrue(vu['debrancher'].startswith('Ne débranchez pas encore le disque'), vu)
+        self.assertEqual(vu['titre'], self.IMPORT['titre'])
+
+    def test_la_consigne_oubliee_la_fin_disparait(self):
+        lecture = self.fin('lecture_disque', self.LECTURE, None)
+        vus = self.jouer([{'travail': None, 'dernier': lecture, 'attente': self.IMPORT},
+                          {'travail': None, 'dernier': lecture, 'attente': None}])
+        self.assertEqual([vu['bande'] for vu in vus], [True, False])
+
+    def test_une_autre_fin_de_la_meme_sorte_n_est_pas_prise_pour_la_fin_suivie(self):
+        # Le soir, une copie à la main ; sa fin reste à l'écran (tablette). Au matin, la copie de nuit
+        # a fini en « oui » sans que la page la suive : elle n'est pas dessinée à la place.
+        suivi = {'finAffichee': True, 'sorte': 'copie', 'titre': 'Copie de secours', 'consigne': 'oui',
+                 'fin': f'copie|{self.SOIR}'}
+        nuit = self.fin('copie', self.MATIN, travaux.DEBRANCHER_OUI, 'Copie de secours')
+        vu, = self.jouer([{'travail': None, 'dernier': nuit, 'attente': None}], suivi)
+        self.assertEqual(vu['fin'], f'copie|{self.SOIR}')
+        self.assertNotIn('Vous pouvez débrancher', vu['debrancher'])
+        # La même fin, relue (après le mot de passe) : redessinée.
+        soir = self.fin('copie', self.SOIR, travaux.DEBRANCHER_OUI, 'Copie de secours')
+        vu, = self.jouer([{'travail': None, 'dernier': soir, 'attente': None}], suivi)
+        self.assertEqual((vu['fin'], vu['debrancher']),
+                         (f'copie|{self.SOIR}', 'Vous pouvez débrancher le disque.'))
+
+
 class FichiersDeLaPage(unittest.TestCase):
     """Ce que la politique de contenu interdit, et les identifiants que les scripts cherchent."""
 
@@ -328,6 +454,58 @@ class FichiersDeLaPage(unittest.TestCase):
         self.assertIn(f'const QR_MAX = {gestion.QR_MAX};', code)
         self.assertIn(f'/^{gestion.NOM_FICHIER.pattern}$/', code)
         self.assertIn('const RELECTURE_CHANGEMENT = 5000;', code)
+
+    def test_la_page_garde_la_consigne_de_debrancher(self):
+        # Les textes des consignes sont ceux de travaux.CONSIGNES ; la consigne reste quand la session
+        # finit, la fin récente est remontrée après un rechargement, relue après le mot de passe.
+        code = (SITE / 'gerer' / 'gerer.js').read_text(encoding='utf-8')
+        consignes = re.search(r'\tconsignes: \{\n(.*?)\n\t\},', code, re.S)
+        self.assertIsNotNone(consignes)
+        self.assertEqual(tuple(re.findall(r'^\t\t(\w+):', consignes.group(1), re.M)), travaux.CONSIGNES)
+        self.assertIn("oui: 'Vous pouvez débrancher le disque.'", consignes.group(1))
+        self.assertIn('non: `Ne débranchez pas encore le disque${ESPACE}:', consignes.group(1))
+        finir = re.search(r'function finirSession\(raison\) \{(.*?)\n\}', code, re.S)
+        self.assertIsNotNone(finir)
+        self.assertIn("$('travail-debrancher').textContent = phraseConsigne(suivi.consigne);", finir.group(1))
+        fin = re.search(r'function dessinerFin\(dernier\) \{(.*?)\n\}', code, re.S)
+        self.assertIsNotNone(fin)
+        self.assertIn('suivi.consigne = consigneConnue(dernier.debrancher);', fin.group(1))
+        self.assertIn("const consigne = phrase ? '' : phraseConsigne(suivi.consigne);", fin.group(1))
+        lire = re.search(r'async function lireTravail\(\) \{(.*?)\n\}', code, re.S)
+        self.assertIsNotNone(lire)
+        self.assertIn('cleFin(dernier) === affichee', lire.group(1))
+        self.assertIn('finAMontrer(dernier)', lire.group(1))
+        self.assertIn('finAMontrer(attente)', lire.group(1))
+        connecter = re.search(r'async function seConnecter\(evenement\) \{(.*?)\n\}', code, re.S)
+        self.assertIsNotNone(connecter)
+        self.assertIn('if (!suivi.enCours) await lireTravail();', connecter.group(1))
+        self.assertIn('suivi.fermee = suivi.fin;', code)
+
+    def test_apres_un_rechargement_seul_ne_debranchez_pas_est_remontre(self):
+        # La copie de nuit finit en « oui » : remontré chaque matin, « Vous pouvez débrancher le disque »
+        # ferait débrancher le disque de secours, qui doit rester branché pour la nuit suivante.
+        code = (SITE / 'gerer' / 'gerer.js').read_text(encoding='utf-8')
+        montrer = re.search(r'function finAMontrer\(dernier\) \{(.*?)\n\}', code, re.S)
+        self.assertIsNotNone(montrer)
+        self.assertIn("if (consigneConnue(dernier.debrancher) !== 'non') return false;", montrer.group(1))
+        # Le disque débranché sans risque depuis (consigne oubliée par le service) : la fin disparaît.
+        lire = re.search(r'async function lireTravail\(\) \{(.*?)\n\}', code, re.S)
+        self.assertIsNotNone(lire)
+        self.assertIn("suivi.consigne === 'non'", lire.group(1))
+        agir = re.search(r'async function agir\(.*?\) \{(.*?)\n\}', code, re.S)
+        self.assertIsNotNone(agir)
+        self.assertIn("action.id === 'debrancher' && suivi.finAffichee", agir.group(1))
+
+    def test_la_consigne_non_ne_nomme_pas_un_bouton_inexact(self):
+        # Les boutons s'appellent « Débrancher le disque », « Débrancher la clé », « Débrancher la carte » :
+        # la consigne, qui ne sait pas le support, n'en nomme aucun.
+        code = (SITE / 'gerer' / 'gerer.js').read_text(encoding='utf-8')
+        consignes = re.search(r'\tconsignes: \{\n(.*?)\n\t\},', code, re.S)
+        self.assertIsNotNone(consignes)
+        non = re.search(r'^\t\tnon: (.*?),$', consignes.group(1), re.M | re.S)
+        self.assertIsNotNone(non)
+        self.assertNotIn('Débrancher', non.group(1))
+        self.assertIn('mot de passe', non.group(1))
 
     def test_pas_de_relecture_seule_pendant_une_saisie(self):
         # dessinerRubrique remplace tout #rubrique-cartes : un champ en train d'être tapé serait

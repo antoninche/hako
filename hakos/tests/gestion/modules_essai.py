@@ -193,6 +193,7 @@ class ModuleCopie:
 
     def __init__(self):
         self.suite = threading.Event()
+        self.fin = {'phrase': 'Copie terminée. Vous pouvez débrancher le disque.', 'nombres': {'fichiers': 3}}
 
     def cartes(self, ctx):
         return [{'id': 'copie-disques', 'rubrique': 'copie', 'titre': 'Disque de secours',
@@ -207,4 +208,4 @@ class ModuleCopie:
         while not self.suite.wait(0.01):
             if arret():
                 raise Interruption('Le disque a été débranché pendant la copie.')
-        return {'phrase': 'Copie terminée. Vous pouvez débrancher le disque.', 'nombres': {'fichiers': 3}}
+        return self.fin

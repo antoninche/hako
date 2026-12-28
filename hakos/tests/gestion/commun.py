@@ -153,7 +153,8 @@ class DisquesEssai:
 
     points : clé → dossier rendu par point() (par défaut un dossier qui n'existe pas, donc jamais
     monté) ; fermes : clés des disques fermés par demonter() ; panne_fermeture : exception levée par
-    demonter() à la place de fermer.
+    demonter() à la place de fermer ; illisible : montages illisibles (liste() rend [], liste_sure()
+    None, comme disques.Disques).
     """
 
     def __init__(self):
@@ -162,11 +163,16 @@ class DisquesEssai:
         self.points = {}
         self.fermes = []
         self.panne_fermeture = None
+        self.illisible = False
 
     def liste(self):
+        trouves = self.liste_sure()
+        return [] if trouves is None else trouves
+
+    def liste_sure(self):
         if self.panne:
             raise self.panne
-        return list(self.branches)
+        return None if self.illisible else list(self.branches)
 
     def point(self, disque):
         return self.points.get(disque.cle, Path('/chemin/sans/disque') / disque.cle)

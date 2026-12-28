@@ -215,7 +215,8 @@ class Routes(Api):
                          'La HAKO arrête ce travail. Cela peut prendre quelques secondes.')
         self.assertTrue(self.gestion.travaux.attendre(5))
         self.assertEqual(self.appel('GET', 'travail')[1], {'travail': None, 'dernier': {
-            'sorte': 'copie', 'fin': FIN, 'resultat': 'interrompu'}})
+            'sorte': 'copie', 'fin': FIN, 'resultat': 'interrompu', 'titre': 'Copie de secours',
+            'debrancher': None}, 'attente': None})
         self.assertEqual(self.appel('GET', 'travail', jeton=jeton)[1]['dernier']['phrase'],
                          'Arrêté à votre demande.')
         self.essai.suite.set()
@@ -610,6 +611,44 @@ class Accueil(Api):
         resume = self.appel('GET', 'resume')[1]
         del resume['changement']
         self.assertEqual(resume, {'travail': None, 'a_faire': [], 'derniere_copie': FIN})
+
+    def test_la_consigne_de_debrancher_survit_a_la_fin_de_la_session(self):
+        # Une première copie dure des heures : la session finit (60 min au plus) avant elle. La phrase
+        # de fin, qui peut citer un prénom, n'est rendue qu'avec le mot de passe ; la consigne « ne
+        # débranchez pas encore », un mot fixe, est rendue sans lui.
+        phrase = f'Copie terminée pour {PRENOM}. Ne débranchez pas encore le disque.'
+        self.copie.fin = {'phrase': phrase, 'nombres': {'fichiers': 3}, 'debrancher': travaux.DEBRANCHER_NON}
+        jeton = self.ouvrir()
+        self.copier(jeton)
+        self.horloge_session.t += session.DUREE_MAX + 1
+        self.copie.suite.set()
+        self.assertTrue(self.gestion.travaux.attendre(5))
+        public = {'sorte': 'copie', 'fin': FIN, 'resultat': 'fini', 'titre': 'Copie de secours',
+                  'debrancher': 'non'}
+        for avec in (jeton, None):
+            statut, corps = self.appel('GET', 'travail', jeton=avec)
+            self.assertEqual((statut, corps), (200, {'travail': None, 'dernier': public, 'attente': public}))
+            self.assertNotIn(PRENOM, json.dumps(corps, ensure_ascii=False))
+        # Le mot de passe retapé : la phrase entière, avec la même consigne.
+        jeton = self.ouvrir()
+        corps = self.appel('GET', 'travail', jeton=jeton)[1]
+        self.assertEqual((corps['dernier']['phrase'], corps['dernier']['debrancher']), (phrase, 'non'))
+        self.assertEqual(corps['attente'], corps['dernier'])
+        # Un autre travail (une lecture de clé) finit après : « dernier » est le sien, « attente » garde le
+        # « Ne débranchez pas encore » de la copie, avec ou sans le mot de passe, en mots fixes sans lui.
+        self.horloge.avancer(60)
+        self.gestion.travaux.lancer('lecture_disque', 'Lecture d’un disque branché',
+                                    lambda avancement, arret: {'phrase': f'Lu pour {PRENOM}.'})
+        self.assertTrue(self.gestion.travaux.attendre(5))
+        for avec in (jeton, None):
+            corps = self.appel('GET', 'travail', jeton=avec)[1]
+            self.assertEqual(corps['dernier']['sorte'], 'lecture_disque')
+            self.assertEqual((corps['attente']['sorte'], corps['attente']['debrancher']), ('copie', 'non'))
+        self.assertEqual(corps['attente'], public)
+        self.assertNotIn(PRENOM, json.dumps(corps, ensure_ascii=False))
+        # Disque débranché sans risque : plus rien en attente.
+        self.gestion.travaux.oublier_consigne(('copie',))
+        self.assertIsNone(self.appel('GET', 'travail')[1]['attente'])
 
     def test_module_de_copie_en_panne_pas_de_date(self):
         def en_panne(ctx):

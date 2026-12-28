@@ -22,7 +22,11 @@ hako sur les POST et les DELETE (un formulaire d'un autre site ne peut pas l'env
   POST   agir      {"carte", "action", "element", "champs"} → {"message", "fiche"?, "travail"?,
                    "telecharger"?} ; carte « travail », action « arreter » : arrête le travail en cours
   POST   choix     {"carte", "choix", "valeur"} → {"message"}
-  GET    travail   {"travail", "dernier"} ; la phrase de fin seulement avec la session
+  GET    travail   {"travail", "dernier", "attente"} ; la phrase de fin et les nombres seulement avec
+                   la session ; sans elle, « dernier » et « attente » gardent CLES_DERNIER_PUBLIQUES :
+                   sorte, fin, resultat, titre et la consigne « debrancher » (mot fixe de
+                   travaux.CONSIGNES, ou null) ; « attente » : le dernier résultat en « non »
+                   (travaux.attente), ou null
 Session : en-tête X-Hako-Session (session.py). Les cartes viennent des modules (modules/__init__.py) ;
 le socle vérifie que la carte, l'action, l'élément, le choix et les champs demandés sont bien ceux
 que le module montre en ce moment, avant de l'appeler.
@@ -109,6 +113,8 @@ MODULE_COPIE = 'copie'         # module de la copie de secours (conception, § 7
 SORTE_COPIE = 'copie'          # sorte de ses travaux de copie
 CARTE_TRAVAIL = 'travail'      # carte du socle : action « arreter »
 INTERVALLE_VEILLE = 3
+# Le dernier résultat sans le mot de passe : des mots fixes, des dates et le titre (jamais de prénom).
+CLES_DERNIER_PUBLIQUES = ('sorte', 'fin', 'resultat', 'titre', 'debrancher')
 ATTENTE_ARRET = 20             # secondes laissées au travail en cours quand le service s'arrête
 ATTENTE_VEILLE = 5             # secondes laissées au tour de veille en cours, avant d'arrêter le travail
 ATTENTE_DISQUES = 60           # secondes laissées à la fermeture des disques, après le travail
@@ -237,6 +243,11 @@ def reponse_action(reponse):
 def lisible(disque):
     """Vrai si la HAKO sait lire le disque (Disque.lisible : partition principale exFAT, FAT ou NTFS)."""
     return bool(getattr(disque, 'lisible', False))
+
+
+def resultat_public(resultat):
+    """Un résultat de travail sans le mot de passe : CLES_DERNIER_PUBLIQUES seulement (None : None)."""
+    return None if resultat is None else {cle: resultat.get(cle) for cle in CLES_DERNIER_PUBLIQUES}
 
 
 class Gestion:
@@ -415,11 +426,15 @@ class Gestion:
         return date if isinstance(date, str) else None
 
     def travail(self, jeton):
-        dernier = self.travaux.plus_recent()
-        if dernier is not None and (not jeton or self.sessions.valider(jeton, signe_de_vie=False) is None):
-            # Sans le mot de passe : ni la phrase de fin (elle peut citer un prénom), ni les nombres.
-            dernier = {cle: dernier[cle] for cle in ('sorte', 'fin', 'resultat')}
-        return {'travail': self.travaux.en_cours(), 'dernier': dernier}
+        # « attente » : le dernier « Ne débranchez pas encore » pas oublié, même si un autre travail a fini
+        # après lui (« dernier ») ; la page le montre en premier.
+        dernier, attente = self.travaux.plus_recent(), self.travaux.attente()
+        if (dernier is not None or attente is not None) \
+                and (not jeton or self.sessions.valider(jeton, signe_de_vie=False) is None):
+            # Sans le mot de passe : ni la phrase de fin (elle peut citer un prénom), ni les nombres ;
+            # la consigne de débrancher, un mot fixe, reste : la session finit souvent avant le travail.
+            dernier, attente = resultat_public(dernier), resultat_public(attente)
+        return {'travail': self.travaux.en_cours(), 'dernier': dernier, 'attente': attente}
 
     def ouvrir_session(self, corps):
         return self.sessions.ouvrir(corps.get('mot_de_passe'))

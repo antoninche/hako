@@ -11,6 +11,7 @@ dans le dossier provisoire, qui imprime une fausse base (pg_dump n'est pas lanc�
 est remplacé par EnvoiEssai, donné par copie.ENVOI.
 """
 
+import errno
 import gzip
 import json
 import os
@@ -20,6 +21,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 from commun import ID_RESPONSABLE, HorlogeMur
 
@@ -28,8 +30,9 @@ import disques
 import moteur_copie
 from contexte import SEPARATEUR, BaseImmich, Chemins, Contexte, Echec, Refus
 from installation import EchecCreation
+from moteur_copie import ErreurCopie
 from reglages import Historique, Reglages
-from travaux import Travaux
+from travaux import PHRASE_RATE, Interruption, Travaux
 
 ID_TOM = '1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9'
 ID_ZOE = '2a3b4c5d-6e7f-4081-9293-a4b5c6d7e8f9'
@@ -109,9 +112,14 @@ class DisquesCopie:
         self.prepares = []
         self.controles = []
         self.refuser_montage = False
+        self.panne_fermeture = False    # demonter() échoue : le disque reste ouvert
+        self.illisible = False          # montages illisibles : liste() rend [], liste_sure() None
 
     def liste(self):
-        return list(self.branches)
+        return [] if self.illisible else list(self.branches)
+
+    def liste_sure(self):
+        return None if self.illisible else list(self.branches)
 
     def point(self, disque):
         return self.racine / disques.nettoyer_cle(disque.cle)
@@ -128,6 +136,8 @@ class DisquesCopie:
         return point
 
     def demonter(self, disque):
+        if self.panne_fermeture:
+            raise disques.ErreurDisque(disques.FERMETURE, 'essai')
         self.ouverts.discard(str(self.point(disque)))
         self.fermes.append(disque.cle)
 
@@ -301,7 +311,7 @@ class Copie(unittest.TestCase):
         element = self.element(copie.CARTE_BRANCHES)
         self.assertEqual(element['texte'], 'Ce disque contient 3\u00a0fichiers.')
         actions = {a['id']: a for a in element['actions']}
-        self.assertEqual(list(actions), ['utiliser', 'preparer'])
+        self.assertEqual(list(actions), ['utiliser', 'preparer', 'debrancher'])
         self.assertEqual(actions['preparer']['confirmer']['taper'], 'EFFACER')
         self.assertIn('3\u00a0fichiers, 1\u00a0To', actions['preparer']['confirmer']['texte'])
         self.assertIsNone(actions['utiliser']['confirmer'].get('taper'))
@@ -312,7 +322,7 @@ class Copie(unittest.TestCase):
     def test_disque_illisible_ne_propose_que_de_le_preparer(self):
         self.brancher(un_disque(systeme='ext4'))
         element = self.element(copie.CARTE_BRANCHES)
-        self.assertEqual([a['id'] for a in element['actions']], ['preparer'])
+        self.assertEqual([a['id'] for a in element['actions']], ['preparer', 'debrancher'])
         self.assertEqual(self.disques.montages, [])
 
     # --- La copie ---
@@ -349,6 +359,7 @@ class Copie(unittest.TestCase):
         dernier = self.travaux.dernier('copie')
         self.assertEqual(dernier['resultat'], 'fini')
         self.assertIn('Vous pouvez débrancher le disque.', dernier['phrase'])
+        self.assertEqual(dernier['debrancher'], 'oui')
         self.assertIsNotNone(self.travaux.derniere_reussite('copie'))
         mots = [ligne_['mot'] for ligne_ in self.historique.dernieres()]
         self.assertEqual(mots, ['copie de secours faite', 'disque de secours ajouté'])
@@ -436,7 +447,7 @@ class Copie(unittest.TestCase):
         self.disques.branches.clear()
         self.brancher(un_disque('sdc', 'usb-1-2-C'))
         element = self.element(copie.CARTE_BRANCHES)
-        self.assertEqual(element['actions'], [])
+        self.assertEqual(element['actions'], [copie.ACTION_DEBRANCHER])
         self.assertIn('déjà deux disques', element['texte'])
 
     def test_disque_connu_se_copie_en_le_branchant_sauf_au_premier_tour(self):
@@ -493,6 +504,177 @@ class Copie(unittest.TestCase):
         self.assertIn('ne se relit pas', self.travaux.dernier('verification')['phrase'])
         self.assertEqual(copie.connus(self.ctx())[0]['etat'], 'a refaire')
         self.assertEqual(copie.a_faire(self.ctx())[0]['id'], 'copie-a-refaire')
+
+    def test_disque_pas_ferme_la_consigne_dit_de_ne_pas_debrancher(self):
+        # La phrase de fin n'est montrée qu'avec le mot de passe ; la consigne fixe « non » l'est sans
+        # lui (GET /travail) : la famille ne débranche pas trop tôt un disque resté ouvert.
+        disque, entree = self.premier_disque()
+        self.disques.panne_fermeture = True
+        copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+        dernier = self.travaux.dernier('copie')
+        self.assertEqual(dernier['resultat'], 'fini')
+        self.assertTrue(dernier['phrase'].endswith(copie.FIN_PAS_FERME))
+        self.assertEqual(dernier['debrancher'], 'non')
+        self.assertIn(str(self.disques.point(disque)), self.disques.ouverts)
+        # Le travail suivant contrôle d'abord le disque resté ouvert : il ne se ferme toujours pas.
+        copie.agir(self.ctx(), copie.CARTE_DISQUES, 'verifier', entree['id'], {})
+        dernier = self.travaux.dernier('verification')
+        self.assertEqual((dernier['resultat'], dernier['phrase']), ('rate', disques.FERMETURE))
+        self.assertEqual(dernier['debrancher'], 'non')
+        self.disques.panne_fermeture = False
+        copie.agir(self.ctx(), copie.CARTE_DISQUES, 'verifier', entree['id'], {})
+        self.assertEqual(self.travaux.dernier('verification')['debrancher'], 'oui')
+
+    def test_copie_arretee_ou_refusee_disque_pas_ferme_la_consigne_le_dit(self):
+        # Arrêtée ou refusée après l'ouverture, le disque encore branché mais pas fermé : la phrase et la
+        # consigne (montrée sans mot de passe) disent de ne pas encore le débrancher.
+        disque, entree = self.premier_disque()
+        self.disques.panne_fermeture = True
+        for panne, attendu in ((Interruption(moteur_copie.ARRET), ('interrompu', moteur_copie.ARRET)),
+                               (OSError(errno.ENOSPC, 'plein'), ('rate', moteur_copie.PLEIN))):
+            copie._modifier(self.ctx(), entree['id'], controler=False)   # pas de contrôle avant
+            with mock.patch.object(moteur_copie, 'copie_de_secours', side_effect=panne):
+                copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+            dernier = self.travaux.dernier('copie')
+            self.assertEqual((dernier['resultat'], dernier['phrase'], dernier['debrancher']),
+                             (attendu[0], f'{attendu[1]} {copie.FIN_PAS_FERME}', 'non'))
+            self.assertIn(str(self.disques.point(disque)), self.disques.ouverts)
+        copie._modifier(self.ctx(), entree['id'], controler=False)
+        with mock.patch.object(moteur_copie, 'verifier_echantillon',
+                               side_effect=Interruption(moteur_copie.ARRET_VERIFICATION)):
+            copie.agir(self.ctx(), copie.CARTE_DISQUES, 'verifier', entree['id'], {})
+        dernier = self.travaux.dernier('verification')
+        self.assertEqual((dernier['resultat'], dernier['phrase'], dernier['debrancher']),
+                         ('interrompu', f'{moteur_copie.ARRET_VERIFICATION} {copie.FIN_PAS_FERME}', 'non'))
+        # Fermé : l'erreur telle quelle, sans consigne.
+        self.disques.panne_fermeture = False
+        copie._modifier(self.ctx(), entree['id'], controler=False)
+        arret = Interruption(moteur_copie.ARRET)
+        with mock.patch.object(moteur_copie, 'copie_de_secours', side_effect=arret):
+            copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+        dernier = self.travaux.dernier('copie')
+        self.assertEqual((dernier['phrase'], dernier['debrancher']), (moteur_copie.ARRET, None))
+
+    def test_disque_arrache_pendant_la_copie_pas_de_ne_debranchez_pas(self):
+        # Le disque est déjà parti : rien à attendre, DEBRANCHE_COPIE dit de le rebrancher.
+        disque, entree = self.premier_disque()
+        self.disques.panne_fermeture = True
+
+        def arrache(*_, **__):
+            self.disques.branches.clear()
+            raise OSError(errno.EIO, 'arraché')
+
+        with mock.patch.object(moteur_copie, 'copie_de_secours', side_effect=arrache):
+            copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+        dernier = self.travaux.dernier('copie')
+        self.assertEqual((dernier['resultat'], dernier['phrase'], dernier['debrancher']),
+                         ('interrompu', copie.DEBRANCHE_COPIE, None))
+
+    def test_consigne_oubliee_quand_le_disque_est_debranche(self):
+        disque, entree = self.premier_disque()
+        self.disques.panne_fermeture = True
+        copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+        self.assertEqual(self.travaux.dernier('copie')['debrancher'], 'non')
+        self.disques.panne_fermeture = False
+        # Un autre disque encore branché la garde : elle ne dit pas de quel disque elle parle.
+        autre = self.brancher(un_disque('sdb', 'usb-0781-5583-AUTRE'))
+        copie.agir(self.ctx(), copie.CARTE_DISQUES, 'debrancher', entree['id'], {})
+        self.assertEqual(self.travaux.dernier('copie')['debrancher'], 'non')
+        self.disques.branches.remove(autre)
+        reponse = copie.agir(self.ctx(), copie.CARTE_DISQUES, 'debrancher', entree['id'], {})
+        self.assertEqual(reponse['message'], disques.EJECTE)
+        self.assertIsNone(self.travaux.dernier('copie')['debrancher'])
+        relu = Travaux(self.chemins.gestion / 'travaux.json', self.horloge, [].append)
+        self.assertIsNone(relu.dernier('copie')['debrancher'])
+        # Le disque pas fermé débranché quand même : la veille oublie la consigne.
+        self.disques.panne_fermeture = True
+        copie._modifier(self.ctx(), entree['id'], controler=False)
+        copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+        midi = datetime(2026, 12, 29, 12, 0, tzinfo=timezone(timedelta(hours=1)))
+        copie.veille(self.ctx(), midi)
+        self.assertEqual(self.travaux.dernier('copie')['debrancher'], 'non')
+        self.disques.branches.clear()
+        copie.veille(self.ctx(), midi)
+        self.assertIsNone(self.travaux.dernier('copie')['debrancher'])
+
+    def test_montages_illisibles_le_disque_ne_passe_pas_pour_parti(self):
+        # La même cause (montages illisibles) fait rater la fermeture et rend liste() vide : le disque
+        # n'est pas « parti », la consigne dit de ne pas le débrancher, et la veille ne l'oublie pas.
+        disque, entree = self.premier_disque()
+        self.disques.panne_fermeture = True
+
+        def illisible(*_, **__):
+            self.disques.illisible = True
+            raise Interruption(moteur_copie.ARRET)
+
+        with mock.patch.object(moteur_copie, 'copie_de_secours', side_effect=illisible):
+            copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+        dernier = self.travaux.dernier('copie')
+        self.assertEqual((dernier['resultat'], dernier['phrase'], dernier['debrancher']),
+                         ('interrompu', f'{moteur_copie.ARRET} {copie.FIN_PAS_FERME}', 'non'))
+        midi = datetime(2026, 12, 29, 12, 0, tzinfo=timezone(timedelta(hours=1)))
+        copie.veille(self.ctx(), midi)
+        self.assertEqual(self.travaux.dernier('copie')['debrancher'], 'non')
+        # Les montages se lisent de nouveau, le disque n'est plus là : oubliée.
+        self.disques.illisible = False
+        self.disques.branches.clear()
+        copie.veille(self.ctx(), midi)
+        self.assertIsNone(self.travaux.dernier('copie')['debrancher'])
+
+    def test_erreur_inattendue_disque_pas_ferme_la_consigne_le_dit(self):
+        # Ni Refus ni Interruption (défaut, erreur d'E/S qui remonte) : le disque resté ouvert est dit.
+        disque, entree = self.premier_disque()
+        self.disques.panne_fermeture = True
+        with mock.patch.object(moteur_copie, 'copie_de_secours', side_effect=ValueError('/x/Léa.jpg')):
+            copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+        dernier = self.travaux.dernier('copie')
+        self.assertEqual((dernier['resultat'], dernier['phrase'], dernier['debrancher']),
+                         ('rate', f'{PHRASE_RATE} {copie.FIN_PAS_FERME}', 'non'))
+        self.assertIn('copie : travail pas allé au bout (ValueError)', self.lignes)
+        self.assertSansPrenom(self.lignes)
+        # Fermé : l'erreur telle quelle (« raté », sans consigne).
+        self.disques.panne_fermeture = False
+        copie._modifier(self.ctx(), entree['id'], controler=False)
+        with mock.patch.object(moteur_copie, 'copie_de_secours', side_effect=ValueError('x')):
+            copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+        dernier = self.travaux.dernier('copie')
+        self.assertEqual((dernier['phrase'], dernier['debrancher']), (PHRASE_RATE, None))
+
+    def test_refus_disque_pas_ferme_sans_conseil_de_le_debrancher(self):
+        # PROBLEME dit « Débranchez-le, rebranchez-le… » : avec FIN_PAS_FERME, ce conseil est retiré.
+        disque, entree = self.premier_disque()
+        self.disques.panne_fermeture = True
+        panne = ErreurCopie('disque', moteur_copie.PROBLEME, 'essai')
+        with mock.patch.object(moteur_copie, 'copie_de_secours', side_effect=panne):
+            copie.agir(self.ctx(), copie.CARTE_DISQUES, 'copier', entree['id'], {})
+        phrase = self.travaux.dernier('copie')['phrase']
+        self.assertNotIn('Débranchez-le', phrase)
+        self.assertTrue(phrase.startswith('Le disque de secours a eu un problème pendant la copie.'), phrase)
+        self.assertTrue(phrase.endswith(copie.FIN_PAS_FERME))
+
+    def test_disque_branche_pas_ferme_apres_un_refus_se_debranche_par_sa_carte(self):
+        # « Utiliser » refusé (identité pas écrite), fermeture ratée : le disque reste dans « Disques
+        # branchés ». FIN_PAS_FERME nomme « Débrancher le disque » : ce bouton est là.
+        disque = self.brancher()
+        element = self.element(copie.CARTE_BRANCHES)
+        self.disques.panne_fermeture = True
+        with mock.patch.object(copie, 'ecrire_json_sur', side_effect=OSError(errno.EROFS, 'lecture seule')):
+            copie.agir(self.ctx(), copie.CARTE_BRANCHES, 'utiliser', element['id'], {'nom': 'Bureau'})
+        dernier = self.travaux.dernier('copie')
+        self.assertEqual((dernier['resultat'], dernier['debrancher']), ('rate', 'non'))
+        self.assertTrue(dernier['phrase'].endswith(copie.FIN_PAS_FERME))
+        self.assertIn('«\u00a0Débrancher le disque\u00a0»', copie.FIN_PAS_FERME)
+        element = self.element(copie.CARTE_BRANCHES)
+        boutons = {a['id']: a['libelle'] for a in element['actions']}
+        self.assertEqual(boutons.get('debrancher'), 'Débrancher le disque')
+        self.disques.panne_fermeture = False
+        reponse = copie.agir(self.ctx(), copie.CARTE_BRANCHES, 'debrancher', element['id'], {})
+        self.assertEqual(reponse['message'], disques.EJECTE)
+        self.assertEqual(self.disques.ejectes, [disque.cle])
+        self.assertIsNone(self.travaux.dernier('copie')['debrancher'])
+        # Pendant un travail du module : pas de bouton (le disque est peut-être pris).
+        with mock.patch.object(copie, '_travail_disque', return_value=True):
+            self.assertNotIn('debrancher', [a['id'] for a in self.element(copie.CARTE_BRANCHES)['actions']])
 
     def test_debrancher_et_ne_plus_utiliser(self):
         disque, entree = self.premier_disque()
@@ -572,6 +754,7 @@ class Copie(unittest.TestCase):
         self.assertEqual(dernier['resultat'], 'fini')
         self.assertIn('1\u00a0photo remise, 1\u00a0était déjà là.', dernier['phrase'])
         self.assertIn('Rien n’a été effacé dans la HAKO.', dernier['phrase'])
+        self.assertEqual(dernier['debrancher'], 'oui')
         self.assertSansPrenom(self.lignes)
 
     def test_disque_d_une_autre_hako_n_est_jamais_utilise(self):
@@ -581,7 +764,7 @@ class Copie(unittest.TestCase):
         avant = (hako / '.hako/disque.json').read_bytes()
         element = self.element(copie.CARTE_BRANCHES)
         actions = {a['id']: a for a in element['actions']}
-        self.assertEqual(list(actions), ['preparer', 'remettre'])
+        self.assertEqual(list(actions), ['preparer', 'remettre', 'debrancher'])
         self.assertEqual(actions['preparer']['confirmer']['taper'], 'EFFACER')
         with self.assertRaises(Refus) as refus:
             copie.agir(self.ctx(), copie.CARTE_BRANCHES, 'utiliser', element['id'], {'nom': ''})
@@ -837,6 +1020,13 @@ class Copie(unittest.TestCase):
         self.assertEqual((dernier['resultat'], dernier['phrase']), ('rate', copie.PHOTOS_PAS_REMISES))
         self.assertFalse(self.disques.ouverts)
         self.assertSansPrenom(self.lignes)
+        # Le disque ne se ferme pas : la phrase et la consigne le disent.
+        self.disques.panne_fermeture = True
+        element = self.element(copie.CARTE_BRANCHES)
+        copie.agir(self.ctx(), copie.CARTE_BRANCHES, 'remettre', element['id'], {'p1': ID_RESPONSABLE})
+        dernier = self.travaux.dernier('remise')
+        self.assertEqual((dernier['resultat'], dernier['phrase'], dernier['debrancher']),
+                         ('rate', f'{copie.PHOTOS_PAS_REMISES} {copie.FIN_PAS_FERME}', 'non'))
 
 class RelitTout:
     """Comme random.Random pour verifier_echantillon : prend tous les fichiers, dans l'ordre."""

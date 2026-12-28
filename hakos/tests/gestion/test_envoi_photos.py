@@ -24,7 +24,7 @@ from commun import ID_RESPONSABLE, PRENOM, DisqueEssai, DisquesEssai, DockerEssa
 
 import envoi_photos
 from contexte import BaseImmich, Chemins, Contexte
-from disques import EJECTE, Partition
+from disques import EJECTE, ErreurDisque, Partition
 from reglages import Historique, Reglages
 from travaux import Interruption, Travaux
 
@@ -172,6 +172,7 @@ class DisquesPhotos(DisquesEssai):
         self.ejectes = []
         self.libre = 10 ** 12
         self.panne_ouverture = None
+        self.panne_ejection = None     # message de l'ErreurDisque levée par ejecter()
 
     def monter(self, disque, ecriture=False):
         if self.panne_ouverture:
@@ -180,6 +181,8 @@ class DisquesPhotos(DisquesEssai):
         return self.points[disque.cle]
 
     def ejecter(self, disque):
+        if self.panne_ejection:
+            raise ErreurDisque(self.panne_ejection, 'essai')
         self.ejectes.append(disque.cle)
         return EJECTE
 

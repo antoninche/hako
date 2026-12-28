@@ -9,15 +9,20 @@ passent par agir(). Immich est le ServeurImmich de test_envoi_photos.py.
 import os
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from test_envoi_photos import (ID_LEA, ID_MARC, DockerSql, FilEssai, ServeurImmich, SessionEssai, carte_sd,
                                contexte_essai, disque_essai, ecrire)
 
+import photos_export
 import photos_import
 from contexte import Refus
-from disques import DEBRANCHE, EJECTE, OCCUPE, OUVERTURE, ErreurDisque
-from travaux import Interruption
+from disques import DEBRANCHE, EJECTE, FERMETURE, OCCUPE, OUVERTURE, ErreurDisque
+from travaux import PHRASE_RATE, Interruption
+
+PAS_FERME = photos_import.pas_ferme('la carte')
 
 ID_LEA2 = '7c6b5a49-3e2d-4f1a-9b8c-0d1e2f3a4b5c'   # une deuxième Léa
 
@@ -48,15 +53,20 @@ class TextesEtFormes(unittest.TestCase):
     def test_phrases_de_fin(self):
         fin = photos_import.phrase_fin
         self.assertEqual(fin({'envoyees': 298, 'deja_la': 14, 'refusees': 0, 'illisibles': 0}, 'Léa',
-                             'la carte', True),
+                             'la carte', 'oui'),
                          '298 photos rangées chez Léa, 14 étaient déjà là. Vous pouvez retirer la carte.')
         self.assertEqual(fin({'envoyees': 0, 'deja_la': 3, 'refusees': 0, 'illisibles': 0}, 'Léa',
-                             'la carte', True),
+                             'la carte', 'oui'),
                          'Toutes ces photos étaient déjà chez Léa. Vous pouvez retirer la carte.')
-        texte = fin({'envoyees': 1, 'deja_la': 0, 'refusees': 1, 'illisibles': 1}, 'Léa', 'le disque', False)
+        texte = fin({'envoyees': 1, 'deja_la': 0, 'refusees': 1, 'illisibles': 1}, 'Léa', 'le disque', 'non')
         self.assertTrue(texte.startswith('1 photo rangée chez Léa. 2 fichiers n’ont pas pu être rangés'),
                         texte)
         self.assertIn('Ne le débranchez pas encore.', texte)
+        # Le bouton nommé est celui de la carte, comme pour les photos copiées sur une clé.
+        self.assertTrue(texte.endswith('appuyez sur «\u00a0Débrancher le disque\u00a0».'), texte)
+        # Disque arraché (consigne None) : rien n'est dit sur le débranchement.
+        texte = fin({'envoyees': 1, 'deja_la': 0, 'refusees': 0, 'illisibles': 0}, 'Léa', 'la carte', None)
+        self.assertEqual(texte, '1 photo rangée chez Léa.')
 
 
 class Lecture(unittest.TestCase):
@@ -239,6 +249,31 @@ class CartesEtActions(unittest.TestCase):
         self.assertEqual(reponse, {'message': EJECTE})
         self.assertEqual(self.ctx.disques.ejectes, ['cle-carte'])
 
+    def test_debrancher_oublie_la_consigne_des_photos(self):
+        # Une carte pas fermée (rangement, ou copie de photos) puis « Débrancher la carte » réussi : la
+        # page ne dit plus « Ne débranchez pas encore ».
+        for sorte in photos_import.SORTES_DISQUE:
+            self.ctx.travaux.lancer(sorte, 'Photos', lambda avancement, arret: {'debrancher': 'non'})
+        self.assertEqual(photos_import.SORTES_DISQUE, ('import', photos_export.SORTE))
+        # Un autre disque de photos branché la garde ; un disque de secours ne compte pas.
+        autre = disque_essai(cle='cle-autre')
+        self.ctx.disques.branches.append(autre)
+        photos_import.agir(self.ctx, self.ident, 'debrancher', None, {})
+        self.assertEqual(self.ctx.travaux.dernier('import')['debrancher'], 'non')
+        self.ctx.reglages.ecrire(photos_import.CLE_SECOURS, [{'cle': 'cle-autre'}])
+        self.assertTrue(photos_import.est_secours(self.ctx, autre))
+        photos_import.agir(self.ctx, self.ident, 'debrancher', None, {})
+        for sorte in photos_import.SORTES_DISQUE:
+            self.assertIsNone(self.ctx.travaux.dernier(sorte)['debrancher'], sorte)
+
+    def test_veille_oublie_la_consigne_d_un_disque_parti(self):
+        self.ctx.travaux.lancer('import', 'Photos', lambda avancement, arret: {'debrancher': 'non'})
+        photos_import.veille(self.ctx, None)
+        self.assertEqual(self.ctx.travaux.dernier('import')['debrancher'], 'non')
+        self.ctx.disques.branches = []
+        photos_import.veille(self.ctx, None)
+        self.assertIsNone(self.ctx.travaux.dernier('import')['debrancher'])
+
     def test_debrancher_pendant_un_travail(self):
         fil = FilEssai()
         ctx = contexte_essai(self.dossier.name, session=self.session, disques=self.ctx.disques, fil=fil)
@@ -297,6 +332,7 @@ class Rangement(unittest.TestCase):
         avant = {p: p.stat().st_mtime_ns for p in self.carte.rglob('*') if p.is_file()}
         fin = self.ranger()
         self.assertEqual(fin['phrase'], '3 photos rangées chez Marc. Vous pouvez retirer la carte.')
+        self.assertEqual(fin['debrancher'], 'oui')
         self.assertEqual(fin['nombres'], {'envoyees': 3, 'deja_la': 0, 'refusees': 0, 'illisibles': 0})
         self.assertEqual(self.ctx.disques.montes, [('cle-carte', False)])
         self.assertEqual(self.ctx.disques.ejectes, ['cle-carte'])
@@ -335,7 +371,72 @@ class Rangement(unittest.TestCase):
         with self.assertRaises(Interruption) as arret:
             self.ranger(arret=lambda: True)
         self.assertTrue(str(arret.exception).endswith('Vous pouvez retirer la carte.'), str(arret.exception))
+        self.assertEqual(arret.exception.debrancher, 'oui')
         self.assertEqual(self.ctx.disques.ejectes, ['cle-carte'])
+
+    def test_carte_pas_fermee_la_consigne_dit_de_ne_pas_la_retirer(self):
+        self.ctx.disques.panne_ejection = FERMETURE
+        fin = self.ranger()
+        self.assertTrue(fin['phrase'].endswith(PAS_FERME), fin['phrase'])
+        self.assertEqual(fin['debrancher'], 'non')
+
+    def test_arret_ou_refus_carte_pas_fermee_la_consigne_le_dit(self):
+        # Avant : rien n'était dit (consigne None) ; la carte, encore branchée, n'est pas fermée.
+        self.ctx.disques.panne_ejection = FERMETURE
+        with self.assertRaises(Interruption) as arret:
+            self.ranger(arret=lambda: True)
+        self.assertTrue(str(arret.exception).endswith(PAS_FERME), str(arret.exception))
+        self.assertEqual(arret.exception.debrancher, 'non')
+        self.docker.reponses.append(('INSERT INTO api_key', []))     # la clé n'est pas écrite
+        with self.assertRaises(Refus) as refus:
+            self.ranger()
+        self.assertEqual(refus.exception.message, photos_import.MESSAGE_SANS_CLE + PAS_FERME)
+        self.assertEqual(refus.exception.debrancher, 'non')
+        with self.assertRaises(Refus) as refus:
+            photos_import.ranger(self.ctx, self.disque, ID_MARC, 'Marc', 'la carte', lambda **v: None,
+                                 lambda: False, monte=lambda _: False, base=self.serveur.base)
+        # OUVERTURE dit « Débranchez-le, attendez 10 secondes » : retiré, il contredirait la suite.
+        self.assertEqual((refus.exception.message, refus.exception.debrancher),
+                         ('La HAKO n’a pas pu ouvrir ce disque.' + PAS_FERME, 'non'))
+        self.assertTrue(OUVERTURE.startswith('La HAKO n’a pas pu ouvrir ce disque. Débranchez-le,'))
+        # Plus dans la liste des disques : partie, rien à attendre.
+        self.ctx.disques.branches = []
+        with self.assertRaises(Interruption) as arret:
+            self.ranger(arret=lambda: True)
+        self.assertNotIn('Ne le débranchez pas encore', str(arret.exception))
+        self.assertIsNone(arret.exception.debrancher)
+
+    def test_montages_illisibles_la_carte_ne_passe_pas_pour_partie(self):
+        # liste() rend [] quand les montages ne se lisent pas, la même cause qui fait rater la fermeture.
+        self.ctx.disques.panne_ejection = FERMETURE
+        self.ctx.disques.illisible = True
+        with self.assertRaises(Interruption) as arret:
+            self.ranger(arret=lambda: True)
+        self.assertEqual(arret.exception.debrancher, 'non')
+        self.assertTrue(str(arret.exception).endswith(PAS_FERME), str(arret.exception))
+        # La veille ne l'oublie pas tant qu'on ne sait pas ce qui est branché.
+        self.ctx.travaux.lancer('import', 'Photos', lambda avancement, arret: {'debrancher': 'non'})
+        self.ctx.travaux.attendre(5)
+        photos_import.veille(self.ctx, datetime(2026, 12, 28, 12, tzinfo=timezone.utc))
+        self.assertEqual(self.ctx.travaux.dernier('import')['debrancher'], 'non')
+        self.ctx.disques.illisible = False
+        self.ctx.disques.branches = []
+        photos_import.veille(self.ctx, datetime(2026, 12, 28, 12, tzinfo=timezone.utc))
+        self.assertIsNone(self.ctx.travaux.dernier('import')['debrancher'])
+
+    def test_erreur_inattendue_carte_pas_fermee_la_consigne_le_dit(self):
+        self.ctx.disques.panne_ejection = FERMETURE
+        panne = ValueError('IMG_Léa')
+        with mock.patch.object(photos_import.envoi_photos, 'lister_medias', side_effect=panne), \
+                self.assertRaises(Refus) as refus:
+            self.ranger()
+        self.assertEqual((refus.exception.message, refus.exception.debrancher),
+                         (PHRASE_RATE + PAS_FERME, 'non'))
+        # Carte partie : l'erreur telle quelle.
+        self.ctx.disques.branches = []
+        with mock.patch.object(photos_import.envoi_photos, 'lister_medias', side_effect=ValueError('x')), \
+                self.assertRaises(ValueError):
+            self.ranger()
 
     def test_carte_arrachee_pendant_le_rangement(self):
         vus = []
@@ -360,6 +461,7 @@ class Rangement(unittest.TestCase):
             self.ranger()
         self.assertEqual(refus.exception.message, photos_import.MESSAGE_SANS_CLE + ' Vous pouvez retirer '
                                                                                   'la carte.')
+        self.assertEqual(refus.exception.debrancher, 'oui')
         self.assertEqual(self.serveur.recus, [])
         self.assertEqual(self.ctx.disques.ejectes, ['cle-carte'])
 

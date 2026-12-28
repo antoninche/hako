@@ -24,7 +24,8 @@ d'Immich (personnes.lire_utilisateurs, par la session : pour la carte seulement)
 (« photos rangées depuis un disque », nombres seulement). Ce que la lecture a vu reste en mémoire
 (perdu au redémarrage du service : le disque est alors relu). Titres des travaux, avancement et carte
 « À faire » sans prénom ; la phrase de fin, qui dit chez qui les photos sont rangées, n'est montrée
-qu'à la personne responsable. Le journal n'a que des mots fixes et des nombres.
+qu'à la personne responsable ; sa consigne (disque éjecté ou pas, travaux.CONSIGNES), un mot fixe, est
+montrée même sans mot de passe. Le journal n'a que des mots fixes et des nombres.
 
 Aucun lien symbolique lu sur le disque n'est suivi (envoi_photos.lister_medias ; marque du disque de
 secours lue dossier par dossier, sans suivre de lien). os.path.ismount du point est vérifié après
@@ -55,14 +56,16 @@ from pathlib import Path
 import envoi_photos
 import personnes
 from contexte import ESPACE, Echec, Refus
-from disques import DEBRANCHE, EJECTE, FERMETURE, OCCUPE, OUVERTURE, ErreurDisque
+from disques import DEBRANCHE, EJECTE, OCCUPE, OUVERTURE, ErreurDisque, liste_ou_rien, sans_debranchez
 from moteur_copie import nombre
-from travaux import Interruption
+from travaux import DEBRANCHER_NON, DEBRANCHER_OUI, PHRASE_RATE, Interruption, avec_consigne
 
 NOM = 'photos_import'
 RUBRIQUE = 'photos'
 LIEN = '/gerer/#photos'
 SORTE = 'import'
+SORTE_EXPORT = 'export'            # celle de photos_export, qui la prend ici
+SORTES_DISQUE = (SORTE, SORTE_EXPORT)
 SORTE_LECTURE = 'lecture_disque'
 CLE_SECOURS = 'copie.disques'
 MARQUE_SECOURS = ('HAKO', '.hako', 'disque.json')
@@ -153,8 +156,9 @@ def a_des_photos(lecture):
     return lecture.get('etat') == LUE and (lecture.get('photos', 0) + lecture.get('videos', 0)) > 0
 
 
-def phrase_fin(resultat, prenom, quoi, ejecte):
-    """Phrase de fin du rangement (montrée à la personne responsable seulement)."""
+def phrase_fin(resultat, prenom, quoi, consigne):
+    """Phrase de fin du rangement (montrée à la personne responsable seulement) ; sa fin suit la consigne
+    (consigne_disque, suite_retirer)."""
     envoyees, deja = resultat.get('envoyees', 0), resultat.get('deja_la', 0)
     ratees = resultat.get('refusees', 0) + resultat.get('illisibles', 0)
     if envoyees == 0 and deja:
@@ -168,11 +172,7 @@ def phrase_fin(resultat, prenom, quoi, ejecte):
         phrase += (f' {nombre(ratees)} {"fichier n’a" if ratees <= 1 else "fichiers n’ont"} pas pu être '
                    f'{"rangé" if ratees <= 1 else "rangés"}{ESPACE}: '
                    f'{"il est resté" if ratees <= 1 else "ils sont restés"} sur {quoi}.')
-    if ejecte:
-        phrase += f' Vous pouvez retirer {quoi}.'
-    else:
-        phrase += ' ' + FERMETURE
-    return phrase
+    return phrase + suite_retirer(quoi, consigne)
 
 
 # Disques ---------------------------------------------------------------------------------------------
@@ -367,6 +367,7 @@ def disque_branche(ctx, disque):
 
 def veille(ctx, maintenant):
     """Disques partis oubliés ; un disque pas encore lu l'est dès qu'aucun travail ne tourne."""
+    oublier_consigne(ctx)           # le disque pas fermé a été débranché depuis : rien à attendre
     for disque, vue in disques_libres(ctx):
         if vue and vue.get('etat') == A_LIRE and ctx.travaux.en_cours() is None:
             _lancer_lecture(ctx, disque)
@@ -469,7 +470,62 @@ def ejecter(ctx, disque):
         raise Refus(409, 'disque', erreur.message) from None
     with _VERROU:
         _LECTURES.pop(disque.cle, None)
+    oublier_consigne(ctx, sauf=disque.cle)    # « Ne débranchez pas encore » ne vaut plus
     return phrase or EJECTE
+
+
+def _autres_branches(ctx, sauf):
+    """Disques branchés autres que sauf, sans les disques de secours ; None si la liste ne se lit pas
+    (montages illisibles compris : liste() rendrait alors [], comme si plus rien n'était branché)."""
+    branches = liste_ou_rien(ctx.disques)
+    if branches is None:
+        return None
+    try:
+        return [d for d in branches if d.cle != sauf and not est_secours(ctx, d)]
+    except Exception:  # noqa: BLE001 : on ne sait pas, rien n'est décidé là-dessus
+        return None
+
+
+def oublier_consigne(ctx, sauf=None):
+    """Plus aucun disque de photos branché (sauf : la clé de celui qu'on vient de débrancher ; les disques
+    de secours ne comptent pas) : la consigne de fin des rangements et des copies de photos ne vaut plus
+    (travaux.oublier_consigne). Un autre disque de photos encore branché la garde : elle ne dit pas de
+    quel disque elle parle, et mieux vaut un « Ne débranchez pas encore » de trop.
+    """
+    if _autres_branches(ctx, sauf) == []:
+        ctx.travaux.oublier_consigne(SORTES_DISQUE)
+
+
+def suite_retirer(quoi, consigne):
+    """Ce que la phrase de fin d'un rangement ajoute pour cette consigne (consigne_disque)."""
+    if consigne == DEBRANCHER_OUI:
+        return f' Vous pouvez retirer {quoi}.'
+    return pas_ferme(quoi) if consigne == DEBRANCHER_NON else ''
+
+
+def pas_ferme(quoi):
+    """Ce que dit une fin dont le disque n'a pas pu être fermé (consigne DEBRANCHER_NON) ; le bouton nommé
+    est celui de la carte (« Débrancher la carte »), comme la consigne de la page le promet."""
+    return (' La HAKO n’a pas pu fermer ce disque. Ne le débranchez pas encore. Attendez une minute, '
+            f'puis appuyez sur «{ESPACE}Débrancher {quoi}{ESPACE}».')
+
+
+def phrase_pas_ferme(message, quoi):
+    """Un refus dont le disque n'a pas pu être fermé : sans son conseil « Débranchez-le », puis pas_ferme."""
+    return sans_debranchez(message) + pas_ferme(quoi)
+
+
+def consigne_disque(ctx, disque, ejecte, parti=False):
+    """La consigne de fin d'un travail sur ce disque : DEBRANCHER_OUI s'il est éjecté ; DEBRANCHER_NON s'il
+    est encore branché sans être fermé ; None s'il est parti (arraché : rien à attendre). Liste des
+    disques illisible : DEBRANCHER_NON (mieux vaut attendre pour rien que débrancher un disque ouvert).
+    """
+    if ejecte:
+        return DEBRANCHER_OUI
+    autres = None if parti else _autres_branches(ctx, None)
+    if parti or (autres is not None and all(d.cle != disque.cle for d in autres)):
+        return None
+    return DEBRANCHER_NON
 
 
 def agir(ctx, carte, action, element, champs):
@@ -550,22 +606,25 @@ def ranger(ctx, disque, id_compte, prenom, quoi, avancement, arret, monte=os.pat
 
         if not fichiers:
             ejecte = _finir(ctx, disque)
-            return {'phrase': MESSAGE_AUCUNE + (f' Vous pouvez retirer {quoi}.' if ejecte else ''),
-                    'nombres': {'envoyees': 0}}
+            consigne = consigne_disque(ctx, disque, ejecte)
+            return {'phrase': MESSAGE_AUCUNE + suite_retirer(quoi, consigne), 'nombres': {'envoyees': 0},
+                    'debrancher': consigne}
         try:
             resultat = envoi_photos.envoyer(ctx, id_compte, fichiers, avancement, arret_ou_parti,
                                             nom=NOM_CLE, base=base)
         except envoi_photos.EchecEnvoi as erreur:
             ctx.journal(f'photos d’un disque : envoi arrêté ({erreur})')
             ejecte = _finir(ctx, disque)
-            raise Refus(503, 'photos', erreur.phrase + (f' Vous pouvez retirer {quoi}.' if ejecte else '')) \
-                from None
+            consigne = consigne_disque(ctx, disque, ejecte, parti)
+            raise avec_consigne(Refus(503, 'photos', erreur.phrase + suite_retirer(quoi, consigne)),
+                                consigne) from None
         except Echec as erreur:
             # La clé temporaire n'a pas pu être écrite (base des photos arrêtée) : rien n'est parti.
             ctx.journal(f'photos d’un disque : envoi impossible ({erreur})')
             ejecte = _finir(ctx, disque)
-            suite = f' Vous pouvez retirer {quoi}.' if ejecte else ''
-            raise Refus(503, 'photos', MESSAGE_SANS_CLE + suite) from None
+            consigne = consigne_disque(ctx, disque, ejecte, parti)
+            raise avec_consigne(Refus(503, 'photos', MESSAGE_SANS_CLE + suite_retirer(quoi, consigne)),
+                                consigne) from None
         ejecte = _finir(ctx, disque)
     except Interruption as interruption:
         if not ejecte:
@@ -573,7 +632,27 @@ def ranger(ctx, disque, id_compte, prenom, quoi, avancement, arret, monte=os.pat
         texte = str(interruption) or 'Arrêté à votre demande.'
         if parti:
             texte = PLUS_LU.format(quoi=quoi) + texte
-        raise Interruption(texte + (f' Vous pouvez retirer {quoi}.' if ejecte else '')) from None
+        consigne = consigne_disque(ctx, disque, ejecte, parti)
+        raise avec_consigne(Interruption(texte + suite_retirer(quoi, consigne)), consigne) from None
+    except Refus as refus:
+        if hasattr(refus, 'debrancher'):
+            raise       # déjà fermé plus haut, consigne posée
+        ejecte = _finir(ctx, disque)
+        consigne = consigne_disque(ctx, disque, ejecte, parti)
+        if consigne == DEBRANCHER_NON:
+            raise avec_consigne(Refus(refus.statut, refus.code, phrase_pas_ferme(refus.message, quoi),
+                                      **refus.plus), consigne) from None
+        raise avec_consigne(refus, consigne)
+    except Exception as erreur:
+        # Ni Interruption ni Refus (défaut, erreur d'E/S) : « raté », avec la consigne si le disque est là.
+        if not ejecte:
+            ejecte = _finir(ctx, disque)
+        consigne = consigne_disque(ctx, disque, ejecte, parti)
+        if consigne is None:
+            raise
+        ctx.journal(f'photos d’un disque : rangement pas allé au bout ({type(erreur).__name__})')
+        raise avec_consigne(Refus(500, 'rate', PHRASE_RATE + suite_retirer(quoi, consigne)), consigne) \
+            from None
     except BaseException:
         if not ejecte:
             _finir(ctx, disque)
@@ -581,4 +660,6 @@ def ranger(ctx, disque, id_compte, prenom, quoi, avancement, arret, monte=os.pat
     ctx.historique('photos rangées depuis un disque', photos=resultat['envoyees'],
                    deja_la=resultat['deja_la'])
     nombres = {cle: resultat[cle] for cle in ('envoyees', 'deja_la', 'refusees', 'illisibles')}
-    return {'phrase': phrase_fin(resultat, prenom, quoi, ejecte), 'nombres': nombres}
+    consigne = consigne_disque(ctx, disque, ejecte)
+    return {'phrase': phrase_fin(resultat, prenom, quoi, consigne), 'nombres': nombres,
+            'debrancher': consigne}

@@ -11,7 +11,15 @@
  * ni stockage. Recharger la page, ou la quitter, ferme la session. Chaque POST et chaque DELETE
  * porte X-Requested-With: hako. GET /travail, relu toutes les 2 s pendant un travail, part avec le
  * jeton (le service rend alors la phrase de fin) mais ne compte pas comme un geste : le service ne
- * prolonge pas la session pour lui, la page non plus.
+ * prolonge pas la session pour lui, la page non plus. Sans session, la fin d'un travail n'a pas sa
+ * phrase, mais sa consigne fixe (« debrancher » : oui ou non) : « Ne débranchez pas encore le
+ * disque » reste à l'écran quand la session finit avant une longue copie. Après un rechargement, seule
+ * une fin récente (FIN_RECENTE) qui dit « Ne débranchez pas encore » (consigne « non ») est remontrée,
+ * jusqu'à « Fermer ce message » : un « Vous pouvez débrancher » remontré chaque matin, après la copie
+ * de nuit, ferait débrancher le disque de secours qui doit rester branché pour elle. La dernière fin
+ * en « non » (« attente ») passe avant toute fin plus récente d'un autre travail. Après le mot de
+ * passe, GET /travail est relu pour montrer sa phrase entière. Une fois le disque débranché sans risque
+ * (« Débrancher le disque », ou disque parti), le service oublie la consigne : la fin n'est plus montrée.
  * Tant qu'une session est ouverte et que la page se voit, GET /resume est relu toutes les 5 s, sans
  * jeton ; si son nombre « changement » a bougé (disque branché, travail commencé ou fini, « À faire »
  * changé), la vue est relue avec X-Hako-Relecture: auto, qui ne prolonge pas la session non plus.
@@ -33,6 +41,7 @@ const QR_MIN = 21;                     // lignes d'un QR code, marge comprise (c
 const QR_MAX = 177;
 const PIXELS_QR = 8;                   // pixels de la toile par point du QR code : net à l'impression
 const LONGUEUR_CHAMP = 200;            // comme le service (champs_valides)
+const FIN_RECENTE = 12 * 3600 * 1000;  // ms : fin d'un travail sur un disque remontrée après un rechargement
 const nombre = new Intl.NumberFormat('fr-FR');
 const jour = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' });
 const grandEcran = window.matchMedia('(min-width: 56rem)');
@@ -73,6 +82,15 @@ const TEXTES = {
 	etape: (nom) => `Étape${ESPACE}: ${nom}`,
 	debrancherHako: 'Ne débranchez pas la HAKO.',
 	debrancher: (quoi) => `Ne débranchez pas ${quoi}.`,
+	// Consigne de fin d'un travail sur un disque (travaux.CONSIGNES), montrée quand la phrase de fin
+	// n'est pas là (sans mot de passe) : la session finit souvent avant une longue copie.
+	consignes: {
+		oui: 'Vous pouvez débrancher le disque.',
+		// Sans le support (disque, clé, carte), le nom exact du bouton n'est pas connu : la phrase de fin,
+		// montrée après le mot de passe, le donne.
+		non: `Ne débranchez pas encore le disque${ESPACE}: la HAKO n’a pas pu le fermer. Dans une minute, `
+			+ `tapez le mot de passe${ESPACE}: la HAKO vous dira comment le débrancher sans risque.`,
+	},
 	resultats: {
 		fini: 'Terminé.',
 		rate: 'N’a pas pu aller au bout.',
@@ -113,9 +131,11 @@ const page = {
 	fichierAdresse: '',        // adresse blob: du fichier à enregistrer, rendue à la fermeture
 };
 // Le travail suivi : sa sorte et son titre servent à dire la fin (GET /travail ne rend alors que
-// « dernier », sans titre).
+// « dernier »). consigne : celle de la fin affichée ; fin : « sorte|date » de cette fin ; fermee : la
+// fin fermée par « Fermer ce message » (pas remontrée) ; finLue : dernière fin annoncée.
 const suivi = {
 	minuterie: 0, enCours: false, finAffichee: false, arretDemande: false, sorte: '', titre: '', signe: '',
+	consigne: '', fin: '', fermee: '', finLue: '',
 };
 
 // --- Petits outils ---
@@ -294,6 +314,8 @@ async function seConnecter(evenement) {
 		champ.type = 'password';
 		ouvrirSession(reponse);
 		await lireVue();
+		// La fin d'un travail montrée sans sa phrase (session finie, page rechargée) : la phrase entière.
+		if (!suivi.enCours) await lireTravail();
 		focusEcran();
 	} catch (refus) {
 		if (refus instanceof Refus && refus.statut === 401) {
@@ -354,9 +376,11 @@ function finirSession(raison) {
 	$('vue-erreur').hidden = true;
 	$('travail-message').hidden = true;
 	// La phrase de fin d'un travail n'est donnée qu'avec le mot de passe : elle peut citer un prénom.
+	// Sa consigne fixe reste : « Ne débranchez pas encore le disque » ne doit pas disparaître.
 	if (suivi.finAffichee) {
 		$('travail-phrase').textContent = '';
 		$('travail-phrase').hidden = true;
+		$('travail-debrancher').textContent = phraseConsigne(suivi.consigne);
 	}
 	if ($('fenetre').open) $('fenetre').close();
 	const raisonTexte = raison === 'terminee' ? TEXTES.terminee : TEXTES.expiree;
@@ -908,7 +932,8 @@ async function agir(carte, objetListe, action, champs, declencheur) {
 		// La fiche et le fichier d'abord : ils ne doivent jamais dépendre de la suite.
 		if (fichier) montrerFichier(fichier);
 		if (fiche) ouvrirFiche(fiche, declencheur);
-		if (reponse.travail) lireTravail();
+		// « Débrancher » fait : une fin « Ne débranchez pas encore » affichée est relue (elle disparaît).
+		if (reponse.travail || (action.id === 'debrancher' && suivi.finAffichee)) lireTravail();
 		await lireVue();
 		if (fiche && page.ficheOuverte) $('fiche-titre').focus();
 		else if (fichier && !$('fichier').hidden) $('fichier-titre').focus();
@@ -1158,13 +1183,38 @@ function fermerFiche() {
 
 // --- Le travail en cours : GET /api/gestion/travail ---
 // {"travail": {sorte, titre, debut, etape, fait, total, phrase, debrancher, arret_demande} ou null,
-//  "dernier": {sorte, fin, resultat, phrase (avec la session seulement)} ou null}
+//  "dernier": {sorte, fin, resultat, titre, debrancher ('oui', 'non' ou null), phrase et nombres (avec
+//  la session seulement)} ou null, "attente": la dernière fin en « non » (même forme) ou null}
 
 function phraseDebrancher(valeur) {
 	if (valeur === true) return TEXTES.debrancherHako;
 	const quoi = texte(valeur).trim();
 	if (!quoi) return '';
 	return /^ne\s/i.test(quoi) ? quoi : TEXTES.debrancher(quoi.replace(/\.$/, ''));
+}
+
+function consigneConnue(valeur) {
+	return typeof valeur === 'string' && Object.hasOwn(TEXTES.consignes, valeur) ? valeur : '';
+}
+
+function phraseConsigne(consigne) {
+	return consigneConnue(consigne) ? TEXTES.consignes[consigne] : '';
+}
+
+// « sorte|date » : ce qui distingue une fin d'une autre (suivi.fin, suivi.fermee).
+function cleFin(dernier) {
+	return `${texte(dernier.sorte)}|${texte(dernier.fin)}`;
+}
+
+// Une fin qu'on ne suivait pas (page rechargée, travail fini ailleurs) : montrée seulement si elle
+// dit « Ne débranchez pas encore » (le seul cas dangereux : « Vous pouvez débrancher » remontré après
+// la copie de nuit ferait débrancher le disque de secours), si elle est récente et si « Fermer ce
+// message » ne l'a pas fermée ici.
+function finAMontrer(dernier) {
+	if (consigneConnue(dernier.debrancher) !== 'non') return false;
+	if (cleFin(dernier) === suivi.fermee) return false;
+	const fin = Date.parse(texte(dernier.fin));
+	return Number.isFinite(fin) && (page.heureBox || Date.now()) - fin < FIN_RECENTE;
 }
 
 function boutonArreter() {
@@ -1175,6 +1225,7 @@ function dessinerTravail(travail) {
 	const bande = $('bande-travail');
 	suivi.enCours = true;
 	suivi.finAffichee = false;
+	suivi.finLue = '';
 	suivi.sorte = texte(travail.sorte);
 	suivi.titre = texte(travail.titre) || TEXTES.travailSansTitre;
 	suivi.arretDemande = travail.arret_demande === true;
@@ -1214,13 +1265,18 @@ function dessinerTravail(travail) {
 	}
 }
 
-// La fin du travail qu'on suivait. Sans la session, le service ne rend pas la phrase de fin.
+// La fin du travail qu'on suivait, ou d'une fin à montrer (finAMontrer). Sans la session, le service
+// ne rend pas la phrase de fin : la consigne fixe dit quand même s'il faut attendre pour débrancher.
 function dessinerFin(dernier) {
 	const resultat = Object.hasOwn(TEXTES.resultats, dernier.resultat) ? dernier.resultat : 'fini';
 	const bande = $('bande-travail');
 	suivi.enCours = false;
 	suivi.finAffichee = true;
 	suivi.signe = '';
+	suivi.sorte = texte(dernier.sorte);
+	suivi.titre = texte(dernier.titre) || suivi.titre;
+	suivi.consigne = consigneConnue(dernier.debrancher);
+	suivi.fin = cleFin(dernier);
 	const avaitFocus = bande.contains(document.activeElement);
 	bande.hidden = false;
 	bande.classList.toggle('travail-fini', resultat === 'fini');
@@ -1229,9 +1285,11 @@ function dessinerFin(dernier) {
 	$('travail-message').hidden = true;
 	$('travail-titre').textContent = suivi.titre || TEXTES.travailSansTitre;
 	$('travail-etat').textContent = TEXTES.resultats[resultat];
-	$('travail-debrancher').textContent = '';
-	$('travail-barre').hidden = true;
 	const phrase = texte(dernier.phrase);
+	// La phrase de fin dit déjà s'il faut débrancher : la consigne seulement sans elle.
+	const consigne = phrase ? '' : phraseConsigne(suivi.consigne);
+	$('travail-debrancher').textContent = consigne;
+	$('travail-barre').hidden = true;
 	$('travail-phrase').textContent = phrase;
 	$('travail-phrase').hidden = !phrase;
 	$('travail-etape').hidden = true;
@@ -1239,7 +1297,12 @@ function dessinerFin(dernier) {
 	$('travail-fermer').hidden = false;
 	boutonArreter();
 	if (avaitFocus) $('travail-fermer').focus({ preventScroll: true });
-	annoncer([`${suivi.titre}.`, TEXTES.resultats[resultat], phrase].filter(Boolean).join(' '));
+	// Relue au retour sur la page : annoncée seulement si elle a changé (la phrase après le mot de passe).
+	const lue = [`${suivi.titre}.`, TEXTES.resultats[resultat], phrase || consigne].filter(Boolean).join(' ');
+	if (lue !== suivi.finLue) {
+		suivi.finLue = lue;
+		annoncer(lue);
+	}
 }
 
 function cacherTravail() {
@@ -1273,8 +1336,28 @@ async function lireTravail() {
 		return;
 	}
 	const dernier = objet(reponse.dernier);
-	if (avant && dernier && texte(dernier.sorte) === suivi.sorte) dessinerFin(dernier);
-	else cacherTravail();
+	const attente = objet(reponse.attente);
+	const affichee = suivi.finAffichee ? suivi.fin : '';
+	if (attente && consigneConnue(attente.debrancher) === 'non'
+		&& (cleFin(attente) === affichee || finAMontrer(attente))) {
+		// « Ne débranchez pas encore » d'abord : la plus récente pas oubliée, même si un autre travail a
+		// fini après elle (lecture d'une clé, copie de nuit qui dirait « Vous pouvez débrancher »).
+		dessinerFin(attente);
+	} else if (affichee && suivi.consigne === 'non') {
+		// « Ne débranchez pas encore » affiché, puis le disque débranché sans risque (le service a oublié
+		// la consigne) : la fin n'a plus rien à dire, elle disparaît.
+		suivi.finAffichee = false;
+		cacherTravail();
+	} else if (dernier && ((avant && texte(dernier.sorte) === suivi.sorte) || cleFin(dernier) === affichee)) {
+		// La fin du travail suivi, ou celle déjà affichée (relue avec le jeton, elle a sa phrase) : la même
+		// fin seulement, pas une autre de la même sorte finie depuis (la copie de nuit, le lendemain).
+		dessinerFin(dernier);
+	} else if (dernier && !avant && finAMontrer(dernier)) {
+		// Une fin récente qui dit quoi faire du disque (page rechargée, travail fini sans cette page).
+		dessinerFin(dernier);
+	} else {
+		cacherTravail();
+	}
 	// Fin d'un travail : les cartes ont changé (copie faite, carte rangée…).
 	if (avant && session.jeton) await lireVue();
 }
@@ -1312,6 +1395,7 @@ async function arreterTravail() {
 
 function fermerFinTravail() {
 	suivi.finAffichee = false;
+	suivi.fermee = suivi.fin;
 	$('bande-travail').hidden = true;
 	$('travail-message').hidden = true;
 	focusEcran();

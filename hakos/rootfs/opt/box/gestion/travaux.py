@@ -4,8 +4,15 @@ Un module lance un travail par ctx.travaux.lancer(sorte, titre, fonction, debran
   - sorte : mot fixe (« copie », « import ») ; le dernier résultat de chaque sorte est gardé ;
   - titre : ce que la page affiche (« Copie de secours »), y compris sans mot de passe sur l'accueil :
     jamais de prénom ;
-  - fonction(avancement, arret) tourne dans le fil des travaux et rend {'phrase': …, 'nombres': {…}} ;
-    cette phrase de fin n'est montrée qu'à la personne responsable ; les nombres restent des nombres ;
+  - fonction(avancement, arret) tourne dans le fil des travaux et rend {'phrase': …, 'nombres': {…},
+    'debrancher': …} ; cette phrase de fin n'est montrée qu'à la personne responsable ; les nombres
+    restent des nombres ; « debrancher » (facultatif) est la consigne de fin d'un travail sur un disque,
+    un mot fixe de CONSIGNES : DEBRANCHER_OUI (disque fermé, « Vous pouvez débrancher le disque »)
+    ou DEBRANCHER_NON (pas fermé, « Ne débranchez pas encore le disque ») ; jamais de prénom, elle
+    est donc rendue même sans mot de passe : la phrase, elle, est perdue dès que la session a fini.
+    Une Interruption ou un Refus levé par la fonction porte la sienne par avec_consigne ; le module
+    l'oublie (oublier_consigne) quand le disque est débranché sans risque ou n'est plus branché ;
+    attente() rend le dernier résultat encore en DEBRANCHER_NON, même si un autre a fini après lui ;
     avancement(etape=None, fait=None, total=None, phrase=None) : publics comme le titre ;
     arret() est vrai quand on demande l'arrêt : la fonction lève alors Interruption ;
   - debrancher : phrase montrée pendant le travail (« Ne débranchez pas le disque. »).
@@ -14,12 +21,12 @@ demande l'arrêt ; la phrase de fin est celle de l'Interruption levée, sinon «
 demande. », ou la phrase donnée (arrêt du service : « La HAKO s'est arrêtée pendant ce travail… »).
 
 travaux.json (0600) garde le travail en cours (sorte, titre, début), le dernier résultat de
-chaque sorte (fin, fini / rate / interrompu, phrase, nombres) et la date du dernier travail de
-chaque sorte allé au bout (derniere_reussite : la page d'accueil montre celle de la copie de
-secours). version() change à chaque début et à chaque fin de travail (GET /api/gestion/resume s'en
-sert pour dire à la page ouverte qu'elle doit se relire). Au démarrage du service, un travail encore
-« en cours » dans ce fichier a été coupé (courant, arrêt) : il devient « interrompu ». Le module qui
-sait le reprendre le relance (par veille).
+chaque sorte (fin, fini / rate / interrompu, titre, phrase, nombres, consigne « debrancher ») et la
+date du dernier travail de chaque sorte allé au bout (derniere_reussite : la page d'accueil montre
+celle de la copie de secours). version() change à chaque début et à chaque fin de travail
+(GET /api/gestion/resume s'en sert pour dire à la page ouverte qu'elle doit se relire). Au démarrage
+du service, un travail encore « en cours » dans ce fichier a été coupé (courant, arrêt) : il devient
+« interrompu ». Le module qui sait le reprendre le relance (par veille).
 Quoi qu'il arrive dans la fonction, même une exception qui n'est pas une Exception, le travail
 finit noté et la place est libérée : la HAKO ne reste jamais « occupée » pour rien.
 
@@ -43,6 +50,10 @@ PHRASE_RATE = 'Ce travail n’a pas pu aller au bout.'
 MOTS_RESULTAT = {'fini': 'fini', 'rate': 'raté', 'interrompu': 'interrompu'}  # pour le journal
 PHRASE_COUPE = 'La HAKO s’est arrêtée pendant ce travail. Il n’a pas pu aller au bout.'
 TOUT_DEBUT = datetime.min.replace(tzinfo=timezone.utc)  # rang d'une date illisible
+# Consigne de fin d'un travail sur un disque : des mots fixes, jamais une phrase (la page a les textes).
+DEBRANCHER_OUI = 'oui'          # disque fermé : la famille peut le débrancher
+DEBRANCHER_NON = 'non'          # disque pas fermé : « Ne débranchez pas encore le disque »
+CONSIGNES = (DEBRANCHER_OUI, DEBRANCHER_NON)
 
 
 class Interruption(Exception):
@@ -55,6 +66,22 @@ def nombres_propres(nombres):
         return {}
     return {str(nom): valeur for nom, valeur in nombres.items()
             if isinstance(valeur, (int, float)) and not isinstance(valeur, bool)}
+
+
+def consigne(ferme):
+    """La consigne de fin d'un travail qui a fermé (ou pas) son disque."""
+    return DEBRANCHER_OUI if ferme else DEBRANCHER_NON
+
+
+def consigne_propre(valeur):
+    """Une consigne de CONSIGNES, ou None (valeur absente ou inconnue : rien n'est dit)."""
+    return valeur if isinstance(valeur, str) and valeur in CONSIGNES else None
+
+
+def avec_consigne(erreur, debrancher):
+    """Pose la consigne de fin sur une Interruption ou un Refus que lève un travail ; rend l'erreur."""
+    erreur.debrancher = consigne_propre(debrancher)
+    return erreur
 
 
 def instant(date):
@@ -75,10 +102,12 @@ def resultat_propre(resultat):
     if not isinstance(resultat, dict) or resultat.get('resultat') not in MOTS_RESULTAT \
             or instant(resultat.get('fin')) is None:
         return None
-    phrase = resultat.get('phrase')
+    phrase, titre = resultat.get('phrase'), resultat.get('titre')
     return {'fin': resultat['fin'], 'resultat': resultat['resultat'],
+            'titre': titre if isinstance(titre, str) else '',
             'phrase': phrase if isinstance(phrase, str) else '',
-            'nombres': nombres_propres(resultat.get('nombres'))}
+            'nombres': nombres_propres(resultat.get('nombres')),
+            'debrancher': consigne_propre(resultat.get('debrancher'))}
 
 
 class Travaux:
@@ -114,8 +143,10 @@ class Travaux:
         coupe = donnees.get('en_cours')
         if isinstance(coupe, dict) and SORTE.fullmatch(str(coupe.get('sorte', ''))):
             self._derniers.pop(coupe['sorte'], None)
+            titre = coupe.get('titre')
             self._derniers[coupe['sorte']] = {'fin': self._date(), 'resultat': 'interrompu',
-                                              'phrase': PHRASE_COUPE, 'nombres': {}}
+                                              'titre': titre if isinstance(titre, str) else '',
+                                              'phrase': PHRASE_COUPE, 'nombres': {}, 'debrancher': None}
             self._journal(f'travail interrompu par un arrêt de la HAKO : {coupe["sorte"]}')
         if 'en_cours' in donnees:
             self._ecrire()
@@ -182,7 +213,7 @@ class Travaux:
     def _executer(self, sorte, fonction):
         # « raté » tant que la fonction n'a pas rendu : vaut aussi pour SystemExit et les autres
         # exceptions qui ne sont pas des Exception, notées par le finally avant de remonter.
-        resultat, phrase, nombres, detail = 'rate', PHRASE_RATE, {}, None
+        resultat, phrase, nombres, detail, debrancher = 'rate', PHRASE_RATE, {}, None, None
         try:
             rendu = fonction(self._avancement, self._arret.is_set)
             resultat, phrase = 'fini', PHRASE_FINI
@@ -190,23 +221,28 @@ class Travaux:
                 if isinstance(rendu.get('phrase'), str) and rendu['phrase'].strip():
                     phrase = rendu['phrase']
                 nombres = nombres_propres(rendu.get('nombres'))
+                debrancher = consigne_propre(rendu.get('debrancher'))
         except Interruption as interruption:
             with self._verrou:
                 demande = self._phrase_arret
             resultat, phrase = 'interrompu', str(interruption) or demande
+            debrancher = consigne_propre(getattr(interruption, 'debrancher', None))
         except Refus as refus:
             phrase = refus.message
+            debrancher = consigne_propre(getattr(refus, 'debrancher', None))
         except Exception as erreur:  # noqa: BLE001 : un travail raté ne doit pas tuer le service
             # Seuls les messages d'Echec sont sûrs ; les autres peuvent citer un nom de fichier.
             detail = str(erreur) if isinstance(erreur, Echec) else type(erreur).__name__
         finally:
-            self._finir(sorte, resultat, phrase, nombres, detail)
+            self._finir(sorte, resultat, phrase, nombres, detail, debrancher)
 
-    def _finir(self, sorte, resultat, phrase, nombres, detail=None):
+    def _finir(self, sorte, resultat, phrase, nombres, detail=None, debrancher=None):
         with self._verrou:
             fin = self._date()
+            titre = self._courant['titre'] if self._courant else ''
             self._derniers.pop(sorte, None)     # en dernier : départage deux fins à la même seconde
-            self._derniers[sorte] = {'fin': fin, 'resultat': resultat, 'phrase': phrase, 'nombres': nombres}
+            self._derniers[sorte] = {'fin': fin, 'resultat': resultat, 'titre': titre, 'phrase': phrase,
+                                     'nombres': nombres, 'debrancher': consigne_propre(debrancher)}
             if resultat == 'fini':
                 self._reussis[sorte] = fin
             self._courant = None
@@ -233,10 +269,34 @@ class Travaux:
             return None if self._courant is None else self._vue_courant()
 
     def dernier(self, sorte):
-        """Dernier résultat d'une sorte : {'fin', 'resultat', 'phrase', 'nombres'}, ou None."""
+        """Dernier résultat d'une sorte, ou None.
+
+        Clés : fin, resultat, titre (public, comme celui du travail), phrase, nombres, debrancher (une
+        consigne de CONSIGNES, ou None).
+        """
         with self._verrou:
             resultat = self._derniers.get(sorte)
             return copy.deepcopy(resultat) if isinstance(resultat, dict) else None
+
+    def oublier_consigne(self, sortes):
+        """Le disque de ces sortes a été débranché sans risque (éjecté, ou plus branché) : leur consigne
+        de fin ne vaut plus, elle repasse à None (la phrase de fin, elle, reste). Rend vrai si une
+        consigne a été oubliée ; travaux.json n'est écrit que dans ce cas.
+        """
+        with self._verrou:
+            oubliees = [sorte for sorte in sortes
+                        if isinstance(self._derniers.get(sorte), dict)
+                        and self._derniers[sorte].get('debrancher') is not None]
+            if not oubliees:
+                return False
+            for sorte in oubliees:
+                self._derniers[sorte]['debrancher'] = None
+            try:
+                self._ecrire()
+            except OSError as erreur:
+                self._journal(f'attention : consigne oubliée pas écrite ({type(erreur).__name__})')
+        self._journal(f'consigne de fin oubliée : {", ".join(oubliees)}')
+        return True
 
     def derniere_reussite(self, sorte):
         """Fin du dernier travail de cette sorte allé au bout (« fini »), date ISO 8601 ; None sinon.
@@ -261,14 +321,28 @@ class Travaux:
 
     def plus_recent(self):
         """Le dernier résultat, toutes sortes confondues, avec sa sorte ; None s'il n'y en a pas."""
+        return self._plus_recent(lambda resultat: True)
+
+    def attente(self):
+        """Le dernier résultat dont la consigne est DEBRANCHER_NON (disque pas fermé, consigne pas oubliée),
+        avec sa sorte ; None s'il n'y en a pas.
+
+        Un travail fini après lui (lecture d'une clé, copie de nuit) ne le cache pas : la page le montre
+        avant le plus récent, « Ne débranchez pas encore » ne doit pas disparaître pour ça.
+        """
+        return self._plus_recent(lambda resultat: resultat.get('debrancher') == DEBRANCHER_NON)
+
+    def _plus_recent(self, garder):
         with self._verrou:
-            if not self._derniers:
+            gardes = [(rang, sorte) for rang, sorte in enumerate(self._derniers)
+                      if garder(self._derniers[sorte])]
+            if not gardes:
                 return None
             # Même seconde de fin (dates à la seconde) : le dernier fini, qui est le dernier de la liste.
             def cle(rang_sorte):
                 return instant(self._derniers[rang_sorte[1]]['fin']) or TOUT_DEBUT, rang_sorte[0]
 
-            _, sorte = max(enumerate(self._derniers), key=cle)
+            _, sorte = max(gardes, key=cle)
             return {'sorte': sorte, **copy.deepcopy(self._derniers[sorte])}
 
     def arreter(self, phrase=None):

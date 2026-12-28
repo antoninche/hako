@@ -331,11 +331,22 @@ class Liste(SurUneBox):
         self.assertEqual(self.d.liste(), [])
 
     def test_sans_mountinfo_aucun_disque(self):
-        self.brancher()
+        # liste() n'en montre aucun ; liste_sure() dit qu'on ne sait pas (None), pas « plus rien de
+        # branché » : une consigne « Ne débranchez pas encore » ne doit pas s'oublier pour ça.
+        disque = self.brancher()
+        self.assertEqual(self.d.liste_sure(), [disque])
+        self.assertEqual(disques.liste_ou_rien(self.d), [disque])
         self.box.mountinfo.write_text(LIGNE_PROC5 + '\n')   # aucune ligne pour « / »
         self.assertEqual(self.d.liste(), [])
+        self.assertIsNone(self.d.liste_sure())
         self.box.mountinfo.unlink()
         self.assertEqual(self.d.liste(), [])
+        self.assertIsNone(self.d.liste_sure())
+        self.assertIsNone(disques.liste_ou_rien(self.d))
+
+    def test_sans_debranchez(self):
+        self.assertEqual(disques.sans_debranchez(disques.OUVERTURE), 'La HAKO n’a pas pu ouvrir ce disque.')
+        self.assertEqual(disques.sans_debranchez(disques.FERMETURE), disques.FERMETURE)
 
     def test_boucles_seulement_en_essai(self):
         self.box.ajouter('loop3', 4 * TO, [(TO, sortie_blkid('exfat', 'HAKO-COPIE', '1111-2222'))])
