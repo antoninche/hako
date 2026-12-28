@@ -1,0 +1,64 @@
+# HakOS : « Gérer ma HAKO », l'API locale de la page http://hako.local/gerer/ (/opt/box/gestion).
+# Sert /api/gestion/ sur /run/hakos-gestion/api.sock, derrière le nginx de l'accueil, une fois la
+# HAKO installée seulement : au premier démarrage, la condition est fausse ; /opt/box/lib/phase.sh
+# le démarre à la fin de l'installation.
+# En root : il monte les disques USB (dans son propre espace de montage, que personne d'autre ne
+# voit), lit la santé du disque de la HAKO, l'éteint, lance docker exec (le groupe docker vaut root
+# de toute façon). Le durcissement protège des accidents, pas d'un attaquant. Pas de PrivateDevices
+# (disques /dev/sd*, /dev/nvme0), pas de ProtectKernelTunables (coupure d'un disque par /sys).
+# Pas de ProtectClock non plus, bien que la conception le cite : d'après la documentation de
+# systemd (systemd.exec), il implique « DeviceAllow=char-rtc r » ; or, avec DevicePolicy=auto
+# (défaut, systemd.resource-control), un seul DeviceAllow suffit à refuser tous les autres
+# périphériques, donc les disques. Déduit de la documentation, non vérifié dans la VM.
+# Le jeton d'Immich de la personne responsable ne vit qu'en mémoire : ni échange, ni vidage mémoire.
+# Journal : journalctl -u hakos-gestion (jamais de prénom, d'identifiant, de mot de passe ni de
+# nom de fichier). Installé dans /etc/systemd/system.
+
+[Unit]
+Description=HakOS : Gérer ma HAKO
+After=docker.service hakos-parefeu.service
+Wants=docker.service
+ConditionPathExists=/var/lib/hakos/installee
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B -E -s /opt/box/gestion/gestion.py
+Restart=on-failure
+RestartSec=3
+# SIGTERM au service seul : il demande l'arrêt du travail en cours et lui laisse 20 s pour finir,
+# puis ferme les disques USB qu'il a ouverts (60 s au plus) ; avec KillMode=mixed, ce qui reste dans
+# l'unité (ntfs-3g) est tué dès la sortie du service, d'où la fermeture avant (gestion.py,
+# arreter_service). Temps d'arrêt au plus : veille 5 s + travail 20 s + disques 60 s + déconnexion
+# d'Immich 10 s, soit 95 s : TimeoutStopSec en laisse 120. D'après systemd.kill et systemd.service ;
+# non vérifié dans la VM.
+KillMode=mixed
+TimeoutStopSec=120s
+Environment=HOME=/run/hakos-gestion DOCKER_CONFIG=/run/hakos-gestion/docker
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hakos /run/hakos-gestion /run/hakos-disques /opt/box/immich /opt/box/nextcloud
+ProtectHome=yes
+PrivateTmp=yes
+# Les pilotes des disques (exFAT, FAT, FUSE) sont chargés au démarrage : /etc/modules-load.d/hakos.conf.
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# Réseau : la HAKO elle-même et le réseau de la maison seulement (test du branchement, A3 : la box
+# se joint par son nom et par son adresse). localhost = 127.0.0.0/8 et ::1 ; link-local =
+# 169.254.0.0/16 et fe80::/64 ; puis les réseaux privés IPv4 et les adresses IPv6 locales (fc00::/7).
+# Ni Internet, ni multicast (224.0.0.0/4, ff00::/8) : la résolution des noms en .local passe par
+# avahi (socket Unix), d'après nss-mdns ; non vérifié dans la VM.
+IPAddressDeny=any
+IPAddressAllow=localhost link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+MemorySwapMax=0
+LimitCORE=0
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

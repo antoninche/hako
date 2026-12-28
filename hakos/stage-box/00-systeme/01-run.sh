@@ -71,9 +71,12 @@ done
 
 # avahi annonce hako.local ; rpi-connect-lite (accès à distance de Raspberry Pi) est retiré.
 # Ses dépendances devenues inutiles partent à l'export (dist-upgrade --auto-remove --purge).
+# smartd (service de smartmontools) est désactivé : « Gérer ma HAKO » lit la santé du disque
+# elle-même, par smartctl, au plus une fois par heure.
 dans_chroot <<-'EOF'
 	systemctl enable avahi-daemon
 	apt-get purge -y rpi-connect-lite
+	systemctl disable smartmontools.service
 EOF
 
 # Profil prod : aucun accès. SSH masqué (le fichier « ssh » sur bootfs ne le rallume pas,

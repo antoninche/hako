@@ -2,9 +2,11 @@
 /pi-gen/
 work/
 
-# Images et archives produites par la construction ; archives des images Docker (make images)
+# Images et archives produites par la construction ; archives des images Docker (make images) ;
+# modèles d'Immich (make modeles), dont la liste versionnée est modeles.lock
 /deploy/
 /images/
+/modeles/
 *.img
 *.img.*
 *.zip

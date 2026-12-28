@@ -19,6 +19,20 @@
 				<h1>Bonjour</h1>
 				<p class="lead">Vos photos et vos fichiers restent à la maison.</p>
 
+				<section class="travail" id="bande-travail" aria-labelledby="travail-titre" hidden>
+					<p class="status"><span class="dot warn" id="travail-point" aria-hidden="true"></span><span id="travail-titre"></span></p>
+					<p class="travail-etat"><span id="travail-etat"></span> <strong id="travail-debrancher"></strong></p>
+					<progress id="travail-barre" max="100" aria-labelledby="travail-titre" aria-describedby="travail-phrase"></progress>
+					<p class="travail-phrase" id="travail-phrase"></p>
+					<p class="muted" id="travail-fermer-page">Vous pouvez fermer cette page&nbsp;: le travail continue.</p>
+				</section>
+
+				<section class="a-faire" id="a-faire" aria-labelledby="a-faire-titre" hidden>
+					<h2 id="a-faire-titre">À faire</h2>
+					<ul class="a-faire-liste" id="a-faire-liste"></ul>
+					<p class="muted a-faire-plus" id="a-faire-plus" hidden></p>
+				</section>
+
 				<div class="apps">
 					<a class="app" id="lien-photos" href="/photos">
 						<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg>
@@ -47,6 +61,11 @@
 					<p class="note" id="sauvegarde">Copie de secours&nbsp;: pas encore disponible. Gardez une autre copie de vos photos en attendant.</p>
 				</section>
 
+				<div class="gerer-lien">
+					<a class="btn primary" href="/gerer/">Gérer ma HAKO</a>
+					<p class="muted">Copie de secours, personnes de la maison, photos, réglages.</p>
+				</div>
+
 				<section class="block" aria-labelledby="maj">
 					<h2 id="maj">Mises à jour</h2>
 					<div class="status"><span class="dot attente"></span>Bientôt.</div>
@@ -54,7 +73,9 @@
 				</section>
 			</main>
 
-			<footer><span id="pied">HakOS · http://hako.local</span><span>Besoin d’aide&nbsp;? <a href="https://antoninche.github.io/hako/installer/">Le guide sur le site HAKO</a></span></footer>
+			<p class="pour-lecteur" id="annonce" aria-live="polite"></p>
+
+			<footer><span id="pied">HakOS · http://hako.local</span><span>Besoin d’aide&nbsp;? <a href="https://antoninche.github.io/hako/installer/">Le guide sur le site HAKO</a> · <a href="https://antoninche.github.io/hako/contact/">Nous écrire</a></span></footer>
 		</div>
 	</body>
 </html>

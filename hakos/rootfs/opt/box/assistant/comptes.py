@@ -34,6 +34,16 @@ SQL_ADMIN = ('UPDATE "user" SET password = \'{}\' WHERE "isAdmin" AND "deletedAt
 INCLUDE_ACCUEIL = 'include /etc/nginx/hakos/accueil.conf;\n'
 
 
+def etiquette_rangement(identifiant):
+    """Étiquette de rangement d'un compte d'Immich : la partie de l'identifiant avant « @ ».
+
+    Ses photos vont dans library/<étiquette>/ (au lieu d'un numéro de compte), puis dans les
+    dossiers du modèle de rangement de hakos.json. Comme les identifiants, les étiquettes sont
+    distinctes et n'ont que des lettres minuscules, des chiffres et des tirets.
+    """
+    return identifiant.split('@', 1)[0]
+
+
 def ecrire_atomique(chemin, contenu, mode=0o644):
     """Écrit un fichier entier ou pas du tout (fichier provisoire du même dossier, puis renommage)."""
     chemin = Path(chemin)
@@ -82,6 +92,9 @@ class Immich:
 
     Routes lues dans la spécification de l'API d'Immich v4.0.1. Les comptes se modifient par
     PATCH /api/admin/users/{id} : la v4 garde PUT pour l'instant, mais annonce son retrait en v5.
+    Chaque compte reçoit son étiquette de rangement (storageLabel, etiquette_rangement), à la
+    création comme à la mise à jour. Immich la veut unique, comptes supprimés compris : un compte
+    retiré libère la sienne avant sa suppression.
     """
 
     def __init__(self, base, docker):
@@ -150,9 +163,15 @@ class Immich:
         return adresses[0]
 
     def _retirer(self, utilisateur, jeton):
-        """Supprime un compte plus voulu ; son adresse est d'abord libérée (la suppression est différée)."""
+        """Supprime un compte plus voulu ; son adresse et son étiquette sont d'abord libérées.
+
+        La suppression est différée : sans cela, un compte créé ensuite ne pourrait reprendre ni
+        l'adresse ni l'étiquette. Les comptes retirés ici viennent d'une installation interrompue
+        et n'ont aucune photo : Immich n'efface que library/<id> d'un compte sans étiquette.
+        """
         code, _ = self.appel('PATCH', f'/api/admin/users/{utilisateur["id"]}',
-                             {'email': f'retire-{secrets.token_hex(6)}@hako.local'}, jeton)
+                             {'email': f'retire-{secrets.token_hex(6)}@hako.local', 'storageLabel': None},
+                             jeton)
         self._attendu(code, (200,), 'renommage du compte à supprimer')
         code, _ = self.appel('DELETE', f'/api/admin/users/{utilisateur["id"]}', {'force': True}, jeton)
         self._attendu(code, (200, 204), 'suppression du compte en trop')
@@ -194,16 +213,18 @@ class Immich:
             else:
                 # Plus voulu, ou adresse que doit prendre la personne responsable.
                 self._retirer(utilisateur, jeton)
-        # La personne responsable d'abord : son adresse peut être celle que veut une autre personne.
+        # La personne responsable d'abord : son adresse et son étiquette peuvent être celles que veut
+        # une autre personne.
         # Son mot de passe est déjà posé (inscription ou reprise) : la session reste valable.
-        corps = {'name': responsable.prenom, 'shouldChangePassword': False}
+        corps = {'name': responsable.prenom, 'storageLabel': etiquette_rangement(responsable.identifiant),
+                 'shouldChangePassword': False}
         if adresse_admin != responsable.identifiant:
             corps['email'] = responsable.identifiant
         code, _ = self.appel('PATCH', f'/api/admin/users/{id_admin}', corps, jeton)
         self._attendu(code, (200,), 'réglage du compte de la personne responsable')
         for compte in comptes[1:]:
             corps = {'name': compte.prenom, 'password': compte.mot_de_passe,
-                     'shouldChangePassword': False}
+                     'storageLabel': etiquette_rangement(compte.identifiant), 'shouldChangePassword': False}
             if compte.identifiant in existants:
                 code, _ = self.appel('PATCH', f'/api/admin/users/{existants[compte.identifiant]["id"]}',
                                      corps, jeton)

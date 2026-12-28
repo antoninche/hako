@@ -8,7 +8,7 @@
 
 ![Page d'état de la HAKO sur http://hako.local](captures/page-etat.png)
 
-HakOS est une image Raspberry Pi OS Lite (Debian 13 « trixie », arm64) pour Raspberry Pi 5, qui démarre sur un SSD. Elle fait tourner Immich pour les photos et Nextcloud pour les fichiers, à la maison : la box ne télécharge rien chez vous, aucun port n'est ouvert vers internet, et l'équipe n'a aucun accès à la box.
+HakOS est une image Raspberry Pi OS Lite (Debian 13 « trixie », arm64) pour Raspberry Pi 5, qui démarre sur un SSD. Elle fait tourner Immich pour les photos et Nextcloud pour les fichiers, à la maison : les applications sont livrées dans l'image, chez vous la box ne télécharge que les correctifs de sécurité de Debian, aucun port n'est ouvert vers internet, et l'équipe n'a aucun accès à la box.
 
 **HakOS a été testé dans des machines virtuelles seulement, jamais sur un vrai Raspberry Pi 5** : voir [Limites](#limites).
 
@@ -77,7 +77,7 @@ Ce cas n'a été essayé que dans une machine virtuelle, en simulant un noyau à
 
 ## Ce que contient la box
 
-Toutes les versions sont figées dans [versions.env](versions.env), les images Docker aussi par leur empreinte quand elles en ont une. Elles sont enregistrées dans l'image système et chargées au premier démarrage : chez vous, la box ne télécharge rien.
+Toutes les versions sont figées dans [versions.env](versions.env), les images Docker aussi par leur empreinte quand elles en ont une. Elles sont enregistrées dans l'image système et chargées au premier démarrage : chez vous, la box ne télécharge aucune application.
 
 | Élément                                    | Rôle                                                  | Version figée                                                   |
 | ------------------------------------------ | ----------------------------------------------------- | --------------------------------------------------------------- |

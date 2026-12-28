@@ -11,7 +11,9 @@
 #   4. docker load des archives de /opt/box/images, supprimées une fois chargées
 #   5. pare-feu (lib/phase.sh), puis docker compose up -d : accueil, Immich, Nextcloud, et
 #      attente de leur santé
-#   6. Nextcloud sans compte : administrateur technique supprimé, .env nettoyé
+#   6. Nextcloud sans compte : administrateur technique supprimé, .env nettoyé ; puis réglages de
+#      la box (langue, rien vers internet, applications inutiles coupées, tâches de fond par
+#      hakos-nextcloud-cron.timer)
 #   7. fiche d'installation /root/fiche-installation.txt (0600)
 #   8. /opt/box/.initialized, seulement si tout a réussi : l'assistant de première installation
 #      (hakos-assistant) laisse alors la famille créer ses comptes
@@ -59,6 +61,7 @@ demarrer_services
 
 etape 6 "Nextcloud sans compte"
 nextcloud_sans_compte
+reglages_nextcloud
 
 etape 7 "fiche d'installation"
 ecrire_fiche

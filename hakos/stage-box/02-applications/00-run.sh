@@ -4,7 +4,10 @@
 #   versions.env                → /opt/box/versions.env
 #   scripts/test-sur-boitier.sh → /opt/box/test-sur-boitier.sh (0755)
 #   scripts/essai-assistant.py  → /opt/box/essai-assistant.py (0755), pour test-sur-boitier.sh --assistant
+#   scripts/essai-gestion.py    → /opt/box/essai-gestion.py (0755), pour test-sur-boitier.sh --gestion
 #   images/*.tar                → /opt/box/images/, chargées puis effacées au premier démarrage
+#   modeles/                    → /opt/box/immich/model-cache/ (dossiers 0755, fichiers 0644) :
+#                                 modèles d'Immich, vérifiés contre modeles.lock
 # Le dépôt est monté en lecture seule depuis le Mac et virtiofs garde l'UID 501 : chaque fichier
 # est donc recopié avec « install -o root -g root ».
 set -euo pipefail
@@ -16,8 +19,12 @@ SOURCE="$HAKOS_RACINE/rootfs/opt/box"
 BOITE="$ROOTFS_DIR/opt/box"
 TEST="$HAKOS_RACINE/scripts/test-sur-boitier.sh"
 ESSAI_ASSISTANT="$HAKOS_RACINE/scripts/essai-assistant.py"
+ESSAI_GESTION="$HAKOS_RACINE/scripts/essai-gestion.py"
+MODELES="$HAKOS_RACINE/modeles"
+CACHE="$BOITE/immich/model-cache"
 
-for chemin in "$SOURCE" "$HAKOS_RACINE/versions.env" "$TEST" "$ESSAI_ASSISTANT" "$HAKOS_RACINE/images"; do
+for chemin in "$SOURCE" "$HAKOS_RACINE/versions.env" "$TEST" "$ESSAI_ASSISTANT" "$ESSAI_GESTION" "$HAKOS_RACINE/images" \
+	"$MODELES" "$HAKOS_RACINE/modeles.lock"; do
 	if [ ! -e "$chemin" ]; then
 		echo "Erreur : $chemin introuvable dans le conteneur pi-gen (fichier absent ou montage manquant)." >&2
 		exit 1
@@ -26,6 +33,8 @@ done
 
 # Les sept archives doivent exister et correspondre à versions.env, sans archive en trop.
 bash "$HAKOS_RACINE/scripts/recuperer-images.sh" --verifier
+# Chaque fichier des modèles doit avoir la taille et l'empreinte de modeles.lock, sans fichier en trop.
+bash "$HAKOS_RACINE/scripts/recuperer-modeles.sh" --verifier
 
 # Rien d'autre que des dossiers et des fichiers ordinaires, et aucun .env : un fichier .env
 # laissé par un essai contiendrait des mots de passe.
@@ -54,11 +63,23 @@ done
 install -o root -g root -m 0644 "$HAKOS_RACINE/versions.env" "$BOITE/versions.env"
 install -o root -g root -m 0755 "$TEST" "$BOITE/test-sur-boitier.sh"
 install -o root -g root -m 0755 "$ESSAI_ASSISTANT" "$BOITE/essai-assistant.py"
+install -o root -g root -m 0755 "$ESSAI_GESTION" "$BOITE/essai-gestion.py"
 
 for archive in "$HAKOS_RACINE"/images/*.tar; do
 	install -o root -g root -m 0644 "$archive" "$BOITE/images/"
 done
 
+# Modèles d'Immich, rangés comme dans le cache d'immich-machine-learning (./model-cache:/cache) :
+# le conteneur les trouve et n'a rien à télécharger. Les fichiers du Finder restent sur le Mac.
+install -d -o root -g root -m 0755 "$CACHE"
+find "$MODELES" -mindepth 1 -type d -print0 | while IFS= read -r -d '' dossier; do
+	install -d -o root -g root -m 0755 "$CACHE/${dossier#"$MODELES"/}"
+done
+find "$MODELES" -type f ! -name .DS_Store ! -name '._*' -print0 | while IFS= read -r -d '' fichier; do
+	install -o root -g root -m 0644 "$fichier" "$CACHE/${fichier#"$MODELES"/}"
+done
+
 echo "Applications déposées dans /opt/box :"
 find "$BOITE" -mindepth 1 -maxdepth 2 ! -path "$BOITE/images/*" -printf '  /opt/box/%P\n' | sort
 echo "Archives des images : $(du -sh "$BOITE/images" | cut -f 1) dans /opt/box/images"
+echo "Modèles d'Immich : $(du -sh "$CACHE" | cut -f 1) dans /opt/box/immich/model-cache"

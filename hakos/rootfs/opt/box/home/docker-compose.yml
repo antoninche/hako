@@ -2,7 +2,8 @@
 #   - port 80 : avant l'installation, la page de la HAKO (./assistant) et son API locale
 #     (socket Unix du service hakos-assistant) ; ensuite, la page d'état (./site), qui lit
 #     /api/etat (fichier écrit chaque minute par hakos-etat dans /run/hakos-etat), et les
-#     applications par leur nom : hako-photos.local (Immich), hako-fichiers.local (Nextcloud) ;
+#     applications par leur nom : hako-photos.local (Immich), hako-fichiers.local (Nextcloud),
+#     et « Gérer ma HAKO » (/gerer/), dont l'API est le socket Unix du service hakos-gestion ;
 #   - port 2283 : Immich, publié sur 127.0.0.1:12283 seulement, avec le frein des mots de passe
 #     (adresse de secours ; Nextcloud garde la sienne, le port 8080, publié par Docker).
 # Configuration dans ./nginx (lecture seule) ; le choix du port 80 dans phase.conf, du dossier
@@ -24,6 +25,8 @@ services:
       - /var/lib/hakos/accueil:/etc/nginx/hakos-etat:ro
       - /run/hakos-assistant:/run/hakos-assistant:ro
       - /run/hakos-etat:/run/hakos-etat:ro
+      # Lecture seule : nginx se connecte au socket sans pouvoir rien écrire dans le dossier.
+      - /run/hakos-gestion:/run/hakos-gestion:ro
       - ./site:/usr/share/nginx/html:ro
       - ./assistant:/usr/share/nginx/assistant:ro
     restart: unless-stopped

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="referrer" content="no-referrer">
+	<meta name="robots" content="noindex">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="mobile-web-app-capable" content="yes">
+	<title>Cadre photo · HAKO</title>
+	<link rel="stylesheet" href="cadre.css">
+</head>
+<body>
+	<!-- Cadre photo de la HAKO (http://hako-photos.local/cadre/#<clé>) : une photo de l'album toutes les
+	     30 secondes, avec sa date ; écran noir la nuit. Tout est dans cadre.js. -->
+	<div id="photo" class="photo" role="img" aria-label="Photo de l’album"></div>
+	<p id="legende" class="legende" aria-live="off"></p>
+	<div id="message" class="message" role="status" aria-live="polite">
+		<p id="message-texte">Le cadre se prépare…</p>
+	</div>
+	<script src="cadre.js"></script>
+</body>
+</html>

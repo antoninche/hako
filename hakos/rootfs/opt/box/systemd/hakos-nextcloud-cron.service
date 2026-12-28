@@ -1,0 +1,57 @@
+# HakOS : tâches de fond de Nextcloud (cron.php), lancées toutes les 5 minutes par
+# hakos-nextcloud-cron.timer, depuis la box par docker exec : rien n'est ajouté au conteneur.
+# cron.php ne tourne que si « occ status -e » rend 0. Il rend 1 pendant une maintenance et 2 quand
+# la base attend une mise à niveau : l'unité est alors sautée, sans compter comme un échec (un
+# ExecCondition qui rend 1 à 254 fait sauter l'unité ; 255 ou un signal est un échec). Un
+# conteneur arrêté ou introuvable fait aussi sauter l'unité (docker exec rend alors 1 : non vérifié).
+# Rien ne se lance avant la fin du premier démarrage (/opt/box/.initialized). Un passage de
+# cron.php ne prend plus de nouvelle tâche après 14 minutes ; le minuteur n'en lance pas un second
+# tant que le premier tourne. Au bout de 20 minutes, systemd arrête docker exec (la tâche en cours
+# dans le conteneur continue peut-être : non vérifié). Le passage en mode cron de Nextcloud
+# (occ background:cron) est fait par reglages_nextcloud (lib/premier-demarrage.sh). Chaque passage
+# réussi note son heure dans la clé core/lastcron, que lit test-sur-boitier.sh.
+# En root pour docker exec ; aucun accès au réseau. Installé dans /etc/systemd/system par
+# stage-box/03.
+# ExecCondition lu dans le code de systemd v257 (résultat « exec-condition », unité non en échec),
+# cron.php dans celui de Nextcloud 35.0.4 ; rien n'est encore essayé sur la box.
+
+[Unit]
+Description=HakOS : tâches de fond de Nextcloud
+After=docker.service
+ConditionPathExists=/opt/box/.initialized
+
+[Service]
+Type=oneshot
+# Conteneur désigné par les étiquettes de docker compose (projet hakos-nextcloud, service
+# nextcloud). « $$ » donne un « $ » à sh : systemd remplace lui-même les « $NOM ».
+ExecCondition=/bin/sh -c 'docker exec -u www-data \
+	"$$(docker ps -q --filter label=com.docker.compose.project=hakos-nextcloud \
+	--filter label=com.docker.compose.service=nextcloud)" \
+	php occ --no-interaction --no-ansi status -e'
+ExecStart=/bin/sh -c 'docker exec -u www-data \
+	"$$(docker ps -q --filter label=com.docker.compose.project=hakos-nextcloud \
+	--filter label=com.docker.compose.service=nextcloud)" \
+	php -f /var/www/html/cron.php'
+TimeoutStartSec=20min
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+LimitCORE=0
+StandardOutput=journal
+StandardError=journal

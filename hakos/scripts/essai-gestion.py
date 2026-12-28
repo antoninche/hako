@@ -1,0 +1,536 @@
+#!/usr/bin/env python3
+"""HakOS : essai de bout en bout de « Gérer ma HAKO », sur une box d'ESSAI déjà installée.
+
+Lancé par « test-sur-boitier.sh --gestion », en root, après l'assistant (--assistant 1, par exemple).
+Il DONNE UN NOUVEAU MOT DE PASSE à la personne responsable, ajoute une personne d'essai, range des
+photos d'essai et branche des disques d'essai (images dans un dossier temporaire, attachées par
+losetup). Jamais sur la box d'une famille ; regraver la box après l'essai.
+
+Ce qui est vérifié, par l'API de la page (http://127.0.0.1/api/gestion/, comme la page) :
+ 1. session : mot de passe faux refusé, bon mot de passe accepté, cinq rubriques et dix modules ;
+    sans session, l'accueil ne montre aucun prénom ;
+ 2. personnes : ajout (comptes d'Immich et de Nextcloud), nouveau mot de passe (l'ancien est refusé),
+    retrait (connexion refusée aux deux, carte « À faire » sans prénom), puis annulation ;
+ 3. fichiers : le choix de la corbeille change bien trashbin_retention_obligation de Nextcloud ;
+ 4. carte mémoire (FAT, DCIM) : 6 photos rangées chez la personne responsable, puis 6 « déjà là » ;
+ 5. clé souvenir : les 6 photos copiées sur la carte, dans « Photos HAKO » ;
+ 6. disque de secours (exFAT préparé par la HAKO) : copie vérifiée, puis remise des photos chez la
+    personne d'essai ; clés temporaires d'Immich retirées ;
+ 7. album « La famille », cadre photo (page servie par le nom des photos et par le port 2283, album
+    lu par la clé du lien, puis cadre coupé) et dépôt des invités (photo déposée par la clé) ;
+ 8. Ma HAKO : rapport sans prénom ni identifiant, test du branchement sans problème ;
+ 9. frein : 5 mots de passe faux de suite, refus 429, accepté de nouveau après 1 minute ;
+10. aucun prénom ni identifiant dans le journal de hakos-gestion.
+Le service voit les disques en boucle le temps de l'essai (HAKOS_DISQUES_BOUCLE=1, dans
+/run/systemd/system/hakos-gestion.service.d, retiré à la fin). Aucun mot de passe n'est affiché.
+"""
+
+import base64
+import json
+import os
+import secrets
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, '/opt/box/assistant')
+import comptes  # noqa: E402 : après le chemin de /opt/box/assistant
+
+API = 'http://127.0.0.1/api/gestion/'
+IMMICH = 'http://127.0.0.1:12283'
+PRENOM = 'Néo'
+NOMS_INTERDITS = (PRENOM, 'neo@hako.local', 'Fête d’essai')
+SURCHARGE = Path('/run/systemd/system/hakos-gestion.service.d/essai-disques.conf')
+RUBRIQUES = ['copie', 'personnes', 'photos', 'fichiers', 'hako']
+
+
+class Bilan:
+    def __init__(self):
+        self.reussis = self.echecs = 0
+
+    def verifier(self, condition, libelle):
+        if condition:
+            self.reussis += 1
+            print(f'OK     {libelle}', flush=True)
+        else:
+            self.echecs += 1
+            print(f'ÉCHEC  {libelle}', flush=True)
+        return condition
+
+    def note(self, texte):
+        print(f'NOTE   {texte}', flush=True)
+
+
+def http(methode, url, corps=None, entetes=None, delai=60, brut=False):
+    donnees = None if corps is None else json.dumps(corps).encode()
+    requete = urllib.request.Request(url, data=donnees, method=methode)
+    if donnees is not None:
+        requete.add_header('Content-Type', 'application/json')
+    for nom, valeur in (entetes or {}).items():
+        requete.add_header(nom, valeur)
+    try:
+        with urllib.request.urlopen(requete, timeout=delai) as reponse:
+            contenu = reponse.read()
+            code = reponse.status
+    except urllib.error.HTTPError as erreur:
+        contenu, code = erreur.read(), erreur.code
+    except OSError:
+        return None, None
+    if brut:
+        return code, contenu
+    try:
+        return code, json.loads(contenu or b'null')
+    except ValueError:
+        return code, None
+
+
+def lancer(*commande, entree=None, delai=120):
+    return subprocess.run(commande, input=entree, capture_output=True, text=True, timeout=delai)
+
+
+class Gestion:
+    """La page « Gérer ma HAKO », vue par l'API."""
+
+    def __init__(self, mot):
+        self.mot = mot
+        self.jeton = None
+
+    def appel(self, methode, chemin, corps=None, jeton=True):
+        entetes = {'Host': 'hako.local', 'X-Requested-With': 'hako'}
+        if jeton and self.jeton:
+            entetes['X-Hako-Session'] = self.jeton
+        return http(methode, API + chemin, corps, entetes)
+
+    def ouvrir(self, mot=None):
+        code, reponse = self.appel('POST', 'session', {'mot_de_passe': self.mot if mot is None else mot},
+                                   jeton=False)
+        if code == 200 and mot is None:
+            self.jeton = reponse['jeton']
+        return code, reponse
+
+    def vue(self):
+        code, vue = self.appel('GET', 'vue')
+        if code == 401:
+            self.ouvrir()
+            code, vue = self.appel('GET', 'vue')
+        return vue if code == 200 else {'rubriques': [], 'a_faire': []}
+
+    def cartes(self):
+        return [c for r in self.vue()['rubriques'] for c in r.get('cartes', [])]
+
+    def carte(self, ident, debut=False):
+        return next((c for c in self.cartes() if c['id'] == ident or (debut and c['id'].startswith(ident))),
+                    None)
+
+    def agir(self, carte, action, element=None, champs=None):
+        corps = {'carte': carte, 'action': action, 'champs': champs or {}}
+        if element is not None:
+            corps['element'] = element
+        code, reponse = self.appel('POST', 'agir', corps)
+        return code, reponse if isinstance(reponse, dict) else {}
+
+    def choisir(self, carte, choix, valeur):
+        code, reponse = self.appel('POST', 'choix', {'carte': carte, 'choix': choix, 'valeur': valeur})
+        self.attendre()
+        return code, reponse
+
+    def attendre(self, delai=1800):
+        """Attend la fin du travail en cours ; rend le dernier (sorte, résultat, phrase, nombres)."""
+        fin = time.monotonic() + delai
+        while time.monotonic() < fin:
+            code, travail = self.appel('GET', 'travail')
+            if code == 200 and not travail.get('travail'):
+                return travail.get('dernier') or {}
+            time.sleep(2)
+        return {}
+
+    def faire(self, carte, action, element=None, champs=None):
+        """Une action, puis la fin du travail qu'elle lance s'il y en a un."""
+        code, reponse = self.agir(carte, action, element, champs)
+        if code == 200 and reponse.get('travail'):
+            return code, reponse, self.attendre()
+        return code, reponse, {}
+
+    def attendre_carte(self, debut, delai=60):
+        fin = time.monotonic() + delai
+        while time.monotonic() < fin:
+            carte = self.carte(debut, debut=True)
+            if carte is not None:
+                return carte
+            time.sleep(2)
+        return None
+
+
+def option(action, champ, libelle):
+    champ = next(c for c in action['champs'] if c['id'] == champ)
+    return next((o['valeur'] for o in champ['options'] if libelle in o['libelle']), None)
+
+
+def mot_de_la_fiche(reponse):
+    lignes = (reponse.get('fiche') or {}).get('lignes', [])
+    return next((ligne['valeur'] for ligne in lignes if ligne['libelle'] == 'Mot de passe'), None)
+
+
+class Applications:
+    def __init__(self):
+        self.docker = comptes.Docker()
+        self.nextcloud = self.docker.conteneur(comptes.PROJET_NEXTCLOUD, 'nextcloud')
+        self.base = self.docker.conteneur(comptes.PROJET_IMMICH, 'database')
+        self.serveur = self.docker.conteneur(comptes.PROJET_IMMICH, 'immich-server')
+
+    def immich(self, courriel, mot):
+        code, reponse = http('POST', IMMICH + '/api/auth/login', {'email': courriel, 'password': mot})
+        return code, (reponse or {}).get('accessToken') if isinstance(reponse, dict) else None
+
+    def nextcloud_connexion(self, ident, mot):
+        cle = base64.b64encode(f'{ident}:{mot}'.encode()).decode()
+        code, _ = http('GET', 'http://127.0.0.1/ocs/v2.php/cloud/user?format=json',
+                       entetes={'Host': 'hako-fichiers.local', 'OCS-APIRequest': 'true',
+                                'Authorization': f'Basic {cle}'})
+        return code
+
+    def occ(self, *arguments):
+        resultat = lancer('docker', 'exec', '-u', 'www-data', self.nextcloud, 'php', 'occ', *arguments)
+        return resultat.stdout.strip()
+
+    def sql(self, requete):
+        resultat = lancer('docker', 'exec', '-i', self.base, 'sh', '-c',
+                          'exec psql -X -q -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"', entree=requete)
+        return resultat.stdout.strip()
+
+    def photos_de(self, courriel):
+        return self.sql('SELECT count(*) FROM asset a JOIN "user" u ON u.id = a."ownerId" '
+                        f'WHERE a."deletedAt" IS NULL AND u.email = \'{courriel}\';')
+
+    def freiner_nextcloud(self):
+        self.occ('security:bruteforce:reset', '127.0.0.1')
+
+
+class Disques:
+    """Images de disques d'essai, dans un dossier temporaire, attachées par losetup."""
+
+    def __init__(self, dossier):
+        self.dossier = Path(dossier)
+        self.attaches = {}
+
+    def attacher(self, nom):
+        resultat = lancer('losetup', '-fP', '--show', str(self.dossier / nom))
+        self.attaches[nom] = resultat.stdout.strip()
+        lancer('udevadm', 'settle', '--timeout=30')
+        return self.attaches[nom]
+
+    def detacher(self, nom):
+        appareil = self.attaches.pop(nom, None)
+        if appareil:
+            lancer('losetup', '-d', appareil)
+            lancer('udevadm', 'settle', '--timeout=30')
+
+    def rebrancher(self, nom):
+        self.detacher(nom)
+        time.sleep(4)
+        return self.attacher(nom)
+
+    def carte_memoire(self, photos):
+        image = self.dossier / 'carte.img'
+        lancer('truncate', '-s', '1G', str(image))
+        lancer('parted', '-s', str(image), 'mklabel', 'msdos', 'mkpart', 'primary', 'fat32', '1MiB', '100%')
+        appareil = self.attacher('carte.img')
+        lancer('mkfs.vfat', '-F', '32', '-n', 'EOS_DIGITAL', f'{appareil}p1')
+        point = self.dossier / 'montage'
+        point.mkdir(exist_ok=True)
+        lancer('mount', f'{appareil}p1', str(point))
+        (point / 'DCIM' / '100CANON').mkdir(parents=True)
+        for rang, photo in enumerate(photos, 1):
+            (point / 'DCIM' / '100CANON' / f'IMG_{rang:04d}.JPG').write_bytes(photo)
+        lancer('umount', str(point))
+        self.detacher('carte.img')
+
+    def disque_vide(self):
+        lancer('truncate', '-s', '8G', str(self.dossier / 'secours.img'))
+
+    def lire(self, nom, chemin):
+        """Les fichiers sous chemin, sur la première partition, montée en lecture seule."""
+        appareil = self.attaches[nom]
+        point = self.dossier / 'montage'
+        point.mkdir(exist_ok=True)
+        if lancer('mount', '-o', 'ro', f'{appareil}p1', str(point)).returncode != 0:
+            return []
+        try:
+            return sorted(str(p.relative_to(point)) for p in (point / chemin).rglob('*') if p.is_file())
+        finally:
+            lancer('umount', str(point))
+
+    def tout_detacher(self):
+        for nom in list(self.attaches):
+            self.detacher(nom)
+
+
+def photos_d_essai(applications, rangs=range(1, 7)):
+    """Photos JPEG différentes, faites par le ffmpeg du conteneur d'Immich (rien n'est téléchargé)."""
+    photos = []
+    for rang in rangs:
+        lancer('docker', 'exec', applications.serveur, 'ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi',
+               '-i', f'testsrc=size=640x480:rate=1:duration=1,hue=h={rang * 50}', '-frames:v', '1',
+               f'/tmp/hakos-essai-{rang}.jpg')
+        resultat = subprocess.run(['docker', 'exec', applications.serveur, 'cat',
+                                   f'/tmp/hakos-essai-{rang}.jpg'],
+                                  capture_output=True, timeout=60)
+        lancer('docker', 'exec', applications.serveur, 'rm', '-f', f'/tmp/hakos-essai-{rang}.jpg')
+        photos.append(resultat.stdout)
+    return photos
+
+
+def voir_les_disques_en_boucle(oui):
+    if oui:
+        SURCHARGE.parent.mkdir(parents=True, exist_ok=True)
+        SURCHARGE.write_text('[Service]\nEnvironment=HAKOS_DISQUES_BOUCLE=1\n')
+    else:
+        SURCHARGE.unlink(missing_ok=True)
+    lancer('systemctl', 'daemon-reload')
+    lancer('systemctl', 'restart', 'hakos-gestion.service')
+    for _ in range(30):
+        if http('GET', API + 'resume', entetes={'Host': 'hako.local'})[0] == 200:
+            return
+        time.sleep(1)
+
+
+def essai_session(bilan, gestion, courriel):
+    code, _ = gestion.ouvrir('pas-le-bon-mot-de-passe-11')
+    bilan.verifier(code == 401, f'mot de passe faux refusé ({code})')
+    code, reponse = gestion.ouvrir()
+    bilan.verifier(code == 200 and reponse.get('jeton'),
+                   f'session ouverte par la personne responsable ({code})')
+    vue = gestion.vue()
+    rubriques = [r.get('id') for r in vue['rubriques']]
+    bilan.verifier(rubriques == RUBRIQUES, f'cinq rubriques dans l’ordre ({rubriques})')
+    code, resume = http('GET', API + 'resume', entetes={'Host': 'hako.local'})
+    texte = json.dumps(resume, ensure_ascii=False)
+    bilan.verifier(code == 200 and courriel not in texte, 'accueil sans session : aucun identifiant')
+
+
+def essai_personnes(bilan, gestion, applications):
+    code, reponse, _ = gestion.faire('personnes', 'ajouter', champs={'prenom': PRENOM})
+    mot = mot_de_la_fiche(reponse)
+    bilan.verifier(code == 200 and mot, f'personne d’essai ajoutée ({code})')
+    ident = next((ligne['valeur'] for ligne in (reponse.get('fiche') or {}).get('lignes', [])
+                  if ligne['libelle'] == 'Identifiant'), '')
+    applications.freiner_nextcloud()
+    bilan.verifier(applications.immich(ident, mot or '')[0] == 201 and
+                   applications.nextcloud_connexion(ident, mot or '') == 200,
+                   'la personne ajoutée se connecte à Mes photos et à Mes fichiers')
+    element = next(e for e in gestion.carte('personnes')['elements'] if e['titre'] == PRENOM)
+    code, reponse, _ = gestion.faire('personnes', 'mot_de_passe', element['id'])
+    nouveau = mot_de_la_fiche(reponse)
+    applications.freiner_nextcloud()
+    bilan.verifier(code == 200 and nouveau and nouveau != mot and
+                   applications.immich(ident, nouveau)[0] == 201 and
+                   applications.immich(ident, mot)[0] == 401 and
+                   applications.nextcloud_connexion(ident, nouveau) == 200 and
+                   applications.nextcloud_connexion(ident, mot) == 401,
+                   'nouveau mot de passe : accepté par les deux applications, l’ancien refusé')
+    code, reponse, _ = gestion.faire('personnes', 'retirer', element['id'])
+    applications.freiner_nextcloud()
+    a_faire = json.dumps(gestion.vue()['a_faire'], ensure_ascii=False)
+    bilan.verifier(code == 200 and applications.immich(ident, nouveau)[0] == 401 and
+                   applications.nextcloud_connexion(ident, nouveau) == 401 and
+                   'personnes-retrait' in a_faire and PRENOM not in a_faire,
+                   'retrait : connexion refusée aux deux applications, carte « À faire » sans prénom')
+    code, reponse, _ = gestion.faire('personnes', 'annuler', element['id'])
+    applications.freiner_nextcloud()
+    bilan.verifier(code == 200 and applications.immich(ident, nouveau)[0] == 201 and
+                   applications.nextcloud_connexion(ident, nouveau) == 200,
+                   'retrait annulé : la personne se connecte de nouveau, avec le même mot de passe')
+    return element['id'], ident
+
+
+def essai_fichiers(bilan, gestion, applications):
+    valeurs = []
+    for choix in (False, True):
+        gestion.choisir('fichiers', 'corbeille_30', choix)
+        valeurs.append(applications.occ('config:system:get', 'trashbin_retention_obligation'))
+    bilan.verifier(valeurs == ['', 'auto, 30'],
+                   f'corbeille de Mes fichiers réglée dans les deux sens ({valeurs})')
+
+
+def essai_carte(bilan, gestion, applications, disques, courriel):
+    disques.carte_memoire(photos_d_essai(applications))
+    avant = applications.photos_de(courriel)
+    disques.attacher('carte.img')
+    for passage, attendu in ((1, 'envoyees'), (2, 'deja_la')):
+        carte = gestion.attendre_carte('photos_import-')
+        if not bilan.verifier(carte is not None, f'carte mémoire vue par la HAKO (branchement {passage})'):
+            return
+        qui = option(carte['actions'][0], 'qui', gestion.vue().get('prenom', ''))
+        _, _, fin = gestion.faire(carte['id'], 'ranger', champs={'qui': qui})
+        bilan.verifier((fin.get('nombres') or {}).get(attendu) == 6,
+                       f'carte mémoire, branchement {passage} : 6 photos « {attendu} » '
+                       f'({fin.get("nombres")})')
+        disques.rebrancher('carte.img')
+    bilan.verifier(int(applications.photos_de(courriel) or 0) == int(avant or 0) + 6,
+                   'les 6 photos sont chez la personne responsable, sans doublon')
+    carte = gestion.attendre_carte('photos_export-')
+    if bilan.verifier(carte is not None, 'clé souvenir proposée pour la carte branchée'):
+        quoi = option(carte['actions'][0], 'quoi', gestion.vue().get('prenom', ''))
+        _, _, fin = gestion.faire(carte['id'], 'copier', champs={'quoi': quoi})
+        copiees = (fin.get('nombres') or {}).get('copiees')
+        sur_la_cle = disques.lire('carte.img', 'Photos HAKO')
+        bilan.verifier(copiees is not None and copiees >= 6 and len(sur_la_cle) >= 6,
+                       f'clé souvenir : photos copiées dans « Photos HAKO » ({copiees})')
+    disques.detacher('carte.img')
+
+
+def essai_secours(bilan, gestion, applications, disques, ident_essai):
+    disques.disque_vide()
+    disques.attacher('secours.img')
+    carte = gestion.attendre_carte('copie-branches')
+    if not bilan.verifier(carte is not None and carte['elements'], 'disque vide vu par la copie de secours'):
+        return
+    element = carte['elements'][0]
+    _, _, fin = gestion.faire('copie-branches', 'preparer', element['id'], {'nom': 'Essai'})
+    nombres = fin.get('nombres') or {}
+    bilan.verifier(fin.get('sorte') == 'copie' and fin.get('resultat') == 'fini' and nombres.get('relus'),
+                   f'disque préparé puis copie de secours vérifiée ({fin.get("resultat")}, {nombres})')
+    fichiers = disques.lire('secours.img', 'HAKO')
+    bilan.verifier('LISEZ-MOI.txt' in [Path(f).name for f in fichiers] and
+                   any(f.lower().endswith('.jpg') and '/Photos/' in f for f in fichiers),
+                   f'disque de secours : photos et LISEZ-MOI ({len(fichiers)} fichiers, '
+                   f'par exemple {next((f for f in fichiers if "/Photos/" in f), "aucune photo")})')
+    carte = gestion.carte('copie-disques')
+    bilan.verifier(carte and (carte.get('etat') or {}).get('niveau') == 'ok',
+                   'carte de la copie : dernière copie complète')
+    element = carte['elements'][0]
+    action = next(a for a in element['actions'] if a['id'] == 'remettre')
+    avant = applications.photos_de(ident_essai)
+    champs = {c['id']: (option(action, c['id'], PRENOM) if c['id'] == 'p1' else c['options'][0]['valeur'])
+              for c in action['champs'] if c.get('type') == 'choix'}
+    _, _, fin = gestion.faire('copie-disques', 'remettre', element['id'], champs)
+    apres = applications.photos_de(ident_essai)
+    bilan.verifier(fin.get('resultat') == 'fini' and int(apres or 0) > int(avant or 0),
+                   f'remise depuis le disque de secours chez la personne d’essai ({fin.get("nombres")})')
+    cles = applications.sql("SELECT count(*) FROM api_key WHERE name LIKE 'hakos-%';")
+    bilan.verifier(cles == '0', f'clés temporaires d’Immich retirées ({cles})')
+    disques.detacher('secours.img')
+
+
+def essai_partage(bilan, gestion, applications, courriel, dossier):
+    code, _ = gestion.choisir('photos_famille', 'album', True)
+    carte = gestion.carte('photos_famille')
+    bilan.verifier(code == 200 and (carte.get('etat') or {}).get('niveau') == 'ok',
+                   'album « La famille » créé et partagé')
+    _, jeton = applications.immich(courriel, gestion.mot)
+    entetes = {'Authorization': f'Bearer {jeton}'}
+    _, albums = http('GET', IMMICH + '/api/albums', entetes=entetes)
+    album = next((a for a in albums or [] if a.get('albumName') == 'La famille'), None)
+    _, trouve = http('POST', IMMICH + '/api/search/metadata', {'size': 20}, entetes)
+    ids = [a['id'] for a in ((trouve or {}).get('assets') or {}).get('items', [])]
+    if album and ids:
+        http('PUT', IMMICH + f'/api/albums/{album["id"]}/assets', {'ids': ids}, entetes)
+    carte = gestion.carte('photos_cadre')
+    action = carte['actions'][0] if carte and carte['actions'] else None
+    if not bilan.verifier(action is not None, 'cadre photo : albums proposés'):
+        return
+    champs = {c['id']: c['options'][0]['valeur'] for c in action['champs'] if c.get('type') == 'choix'}
+    champs['album'] = option(action, 'album', 'La famille')
+    code, reponse, _ = gestion.faire('photos_cadre', 'faire', champs=champs)
+    adresse = (reponse.get('fiche') or {}).get('adresse') or ''
+    cle = adresse.split('#', 1)[1] if '#' in adresse else ''
+    pages = [http('GET', url, entetes=h, brut=True)[0] for url, h in
+             (('http://127.0.0.1/cadre/', {'Host': 'hako-photos.local'}),
+              ('http://127.0.0.1:2283/cadre/', {}))]
+    _, lien = http('GET', 'http://127.0.0.1:2283/api/shared-links/me', entetes={'x-immich-share-key': cle})
+    _, vues = http('POST', 'http://127.0.0.1:2283/api/search/metadata',
+                   {'filter': {'albumIds': {'any': [((lien or {}).get('album') or {}).get('id', '')]}},
+                    'size': 50},
+                   {'x-immich-share-key': cle})
+    vues = len(((vues or {}).get('assets') or {}).get('items', []))
+    bilan.verifier(code == 200 and cle and pages == [200, 200] and vues == len(ids) > 0,
+                   f'cadre photo : page servie ({pages}), album lu par la clé du lien ({vues} photos)')
+    element = next((e for e in gestion.carte('photos_cadre')['elements']), None)
+    if element:
+        couper = next((a['id'] for a in element['actions'] if a['id'] == 'couper'), None)
+        gestion.faire('photos_cadre', couper, element['id'])
+    bilan.verifier(http('GET', 'http://127.0.0.1:2283/api/shared-links/me',
+                        entetes={'x-immich-share-key': cle})[0] in (401, 403),
+                   'cadre coupé : la clé est refusée')
+    code, reponse, _ = gestion.faire('photos_invites', 'ouvrir', champs={'nom': 'Fête d’essai', 'duree': '1'})
+    fiche = reponse.get('fiche') or {}
+    cle = (fiche.get('adresse') or '').rsplit('/share/', 1)[-1]
+    bilan.verifier(code == 200 and cle and len(fiche.get('qr') or []) >= 21,
+                   f'dépôt des invités ouvert, adresse et QR code ({code})')
+    photo = Path(dossier) / 'invite.jpg'
+    photo.write_bytes(photos_d_essai(applications, [7])[0])
+    envoi = [lancer('curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', '-H', 'Host: hako-photos.local',
+                    *(['-H', f'x-immich-share-key: {cle}'] if avec_cle else []), '-F', f'assetData=@{photo}',
+                    '-F', 'deviceAssetId=essai', '-F', 'deviceId=essai',
+                    '-F', 'fileCreatedAt=2026-01-01T12:00:00Z', '-F', 'fileModifiedAt=2026-01-01T12:00:00Z',
+                    'http://127.0.0.1/api/assets').stdout
+             for avec_cle in (False, True)]
+    dans_l_album = applications.sql('SELECT count(*) FROM album_asset aa JOIN album a ON a.id = aa."albumId" '
+                                    'WHERE a."albumName" = \'Fête d’essai\';')
+    bilan.verifier(envoi == ['401', '201'] and dans_l_album == '1',
+                   f'dépôt des invités : refusé sans la clé, photo rangée dans l’album avec '
+                   f'({envoi}, {dans_l_album})')
+
+
+def essai_hako(bilan, gestion, noms):
+    _, reponse, _ = gestion.faire('boitier-rapport', 'preparer')
+    texte = (reponse.get('telecharger') or {}).get('texte', '')
+    bilan.verifier(texte and not any(n.lower() in texte.lower() for n in noms),
+                   f'rapport sans prénom ni identifiant ({len(texte)} caractères)')
+    _, _, fin = gestion.faire('boitier-test', 'tester')
+    lignes = gestion.carte('boitier-test')['lignes']
+    justes = ('bon', 'trouvée', 'trouvé', 'oui', 'elles répondent', 'ils répondent', 'juste')
+    a_regarder = [ligne['libelle'] for ligne in lignes if not ligne['valeur'].startswith(justes)]
+    bilan.verifier(fin.get('resultat') == 'fini',
+                   f'test du branchement fini ; à regarder : {a_regarder or "rien"}')
+
+
+def essai_frein(bilan, gestion):
+    codes = [gestion.ouvrir(f'faux-{rang}-faux-faux-11')[0] for rang in range(5)]
+    code_bon = gestion.ouvrir()[0]
+    bilan.verifier(codes[:4] == [401] * 4 and codes[4] == 429 and code_bon == 429,
+                   f'frein : 5 mots de passe faux, puis refus même du bon ({codes}, {code_bon})')
+    time.sleep(62)
+    bilan.verifier(gestion.ouvrir()[0] == 200, 'frein : accepté de nouveau après 1 minute')
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit('Erreur : lancer en root, sur une box d’essai.')
+    if not Path('/var/lib/hakos/installee').exists():
+        sys.exit('Erreur : la box n’est pas installée (lancer d’abord test-sur-boitier.sh --assistant 1).')
+    bilan = Bilan()
+    mot = 'essai-' + secrets.token_hex(10)
+    applications = Applications()
+    courriel = comptes.Immich('http://127.0.0.1:12283', applications.docker)._reprendre_admin(mot)
+    gestion = Gestion(mot)
+    with tempfile.TemporaryDirectory(prefix='hakos-essai-gestion-', dir='/var/tmp') as dossier:
+        disques = Disques(dossier)
+        voir_les_disques_en_boucle(True)
+        try:
+            essai_session(bilan, gestion, courriel)
+            _, ident_essai = essai_personnes(bilan, gestion, applications)
+            essai_fichiers(bilan, gestion, applications)
+            essai_carte(bilan, gestion, applications, disques, courriel)
+            essai_secours(bilan, gestion, applications, disques, ident_essai)
+            essai_partage(bilan, gestion, applications, courriel, dossier)
+            noms = [*NOMS_INTERDITS, courriel, gestion.vue().get('prenom') or courriel]
+            essai_hako(bilan, gestion, noms)
+            essai_frein(bilan, gestion)
+            journal = lancer('journalctl', '-u', 'hakos-gestion', '-o', 'cat', '--no-pager').stdout
+            trouves = [n for n in noms if n and n in journal]
+            bilan.verifier(not trouves,
+                           f'journal de hakos-gestion sans prénom ni identifiant ({len(trouves)})')
+        finally:
+            disques.tout_detacher()
+            voir_les_disques_en_boucle(False)
+    print(f'Bilan : {bilan.reussis} contrôles réussis, {bilan.echecs} échec(s).')
+    return 1 if bilan.echecs else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

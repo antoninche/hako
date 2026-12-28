@@ -8,3 +8,16 @@ unattended-upgrades
 nftables
 # Assistant de première installation (/opt/box/assistant), bibliothèque standard seulement
 python3
+# Santé du disque pour « Gérer ma HAKO » (idée S5) : smartctl lit l'état du SSD, à la demande
+# (son service smartd est désactivé par 01-run.sh)
+smartmontools
+# Disques USB de « Gérer ma HAKO » (gestion/disques.py) : lire et préparer un disque en exFAT
+exfatprogs
+# Disques USB : table de partitions d'un disque préparé pour la HAKO (parted)
+parted
+# Disques USB : contrôle des clés et cartes en FAT32 (fsck.vfat)
+dosfstools
+# Disques USB : lecture et écriture des disques NTFS de Windows (ntfs-3g, ntfsfix)
+ntfs-3g
+# QR code de l'adresse de la box, en SVG (idées PH3 et A2) : qrencode
+qrencode

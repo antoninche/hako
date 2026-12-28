@@ -197,7 +197,7 @@ boite="$R/opt/box"
 manque=""
 for chemin in home immich nextcloud images lib firstboot.sh test-sur-boitier.sh versions.env \
 	home/docker-compose.yml home/env.modele immich/docker-compose.yml immich/env.modele \
-	immich/config/immich-sans-ml.json nextcloud/docker-compose.yml nextcloud/env.modele; do
+	immich/config/hakos.json nextcloud/docker-compose.yml nextcloud/env.modele; do
 	[ -e "$boite/$chemin" ] || manque="$manque $chemin"
 done
 if [ -z "$manque" ]; then
@@ -207,14 +207,14 @@ else
 fi
 
 droits=""
-for script in firstboot.sh test-sur-boitier.sh essai-assistant.py lib/phase.sh assistant/assistant.py \
+for script in firstboot.sh test-sur-boitier.sh essai-assistant.py essai-gestion.py lib/phase.sh assistant/assistant.py \
 	noms/noms.py etat/etat.py; do
 	droits="$droits $(stat -c '%a' "$boite/$script" 2>/dev/null || echo absent)"
 done
-if [ "$droits" = " 755 755 755 755 755 755 755" ]; then
-	ok "firstboot.sh, test-sur-boitier.sh, essai-assistant.py, lib/phase.sh, assistant.py, noms.py et etat.py exécutables (0755)"
+if [ "$droits" = " 755 755 755 755 755 755 755 755" ]; then
+	ok "firstboot.sh, test-sur-boitier.sh, essai-assistant.py, essai-gestion.py, lib/phase.sh, assistant.py, noms.py et etat.py exécutables (0755)"
 else
-	echec "droits de firstboot.sh, test-sur-boitier.sh, essai-assistant.py, lib/phase.sh, assistant.py, noms.py, etat.py :$droits (attendu 755)"
+	echec "droits de firstboot.sh, test-sur-boitier.sh, essai-assistant.py, essai-gestion.py, lib/phase.sh, assistant.py, noms.py, etat.py :$droits (attendu 755)"
 fi
 
 # --- Assistant de première installation (lot 5) ---
@@ -346,6 +346,138 @@ else
 	echec "page d'état : hakos-etat.service ou .timer absent ou inactif, /run/hakos-etat ni créé ni monté, ou HAKOS_VERSION illisible"
 fi
 
+# --- Réglages et modèles d'Immich, tâches de fond de Nextcloud ---
+
+# hakos.json : identique au dépôt, et chaque réglage avec un nom et un type du schéma de la v4.0.1
+# (server/src/dtos/config.dto.ts). Une valeur invalide empêche Immich de démarrer ; une clé mal
+# écrite ne donne qu'un avertissement, et le réglage est perdu. Pas de server.externalDomain : le
+# nom de la box (hako, hako-2…) n'est connu que sur la box. Un réglage de plus s'ajoute ici.
+reglages_immich="$boite/immich/config/hakos.json"
+if cmp -s "$reglages_immich" "$RACINE/rootfs/opt/box/immich/config/hakos.json" &&
+	python3 -I - "$reglages_immich" 2>/dev/null <<'FIN' &&
+import json
+import sys
+
+ATTENDUS = {
+    'newVersionCheck.enabled': bool, 'map.enabled': bool, 'reverseGeocoding.enabled': bool,
+    'machineLearning.clip.modelName': str, 'machineLearning.facialRecognition.modelName': str,
+    'machineLearning.ocr.modelName': str, 'storageTemplate.enabled': bool, 'storageTemplate.template': str,
+}
+
+
+def feuilles(objet, prefixe=''):
+    for cle, valeur in objet.items():
+        if isinstance(valeur, dict):
+            yield from feuilles(valeur, f'{prefixe}{cle}.')
+        else:
+            yield f'{prefixe}{cle}', valeur
+
+
+with open(sys.argv[1], encoding='utf-8') as fichier:
+    lues = dict(feuilles(json.load(fichier)))
+assert set(lues) <= set(ATTENDUS), sorted(set(lues) - set(ATTENDUS))
+assert all(type(valeur) is ATTENDUS[cle] and valeur != '' for cle, valeur in lues.items())
+FIN
+	grep -qx '      IMMICH_CONFIG_FILE: /usr/src/app/hakos/hakos.json' "$boite/immich/docker-compose.yml" &&
+	[ ! -e "$boite/immich/config/immich-sans-ml.json" ]; then
+	ok "réglages d'Immich : hakos.json identique au dépôt, clés et types connus, désigné par IMMICH_CONFIG_FILE"
+else
+	echec "réglages d'Immich : hakos.json absent, différent du dépôt, illisible ou avec une clé inconnue, ou IMMICH_CONFIG_FILE absent du compose"
+fi
+
+# Chaque fichier de modeles.lock, à sa taille, son empreinte et ses droits (0644, dossiers 0755),
+# et rien d'autre dans /opt/box/immich/model-cache.
+modeles="$(python3 -I - "$RACINE/modeles.lock" "$boite/immich/model-cache" <<'FIN' || true
+import hashlib
+import pathlib
+import sys
+
+verrou, cache = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+modeles, fichiers, problemes, attendus = 0, 0, [], set()
+for ligne in verrou.read_text(encoding='utf-8').splitlines():
+    champs = ligne.split()
+    if not champs or champs[0].startswith('#'):
+        continue
+    if champs[0] == 'modele':
+        modeles += 1
+        if not any((cache / champs[1]).rglob('model.onnx')):
+            problemes.append(f'{champs[1]} sans model.onnx')
+        continue
+    chemin, octets, genre, empreinte = champs[1], int(champs[2]), champs[3], champs[4]
+    attendus.add(chemin)
+    fichiers += 1
+    fichier = cache / chemin
+    if fichier.is_symlink() or not fichier.is_file() or fichier.stat().st_size != octets:
+        problemes.append(f'{chemin} absent ou de taille fausse')
+        continue
+    if genre == 'sha256':
+        calcul = hashlib.sha256()
+    else:
+        calcul = hashlib.sha1(f'blob {octets}\0'.encode())
+    with fichier.open('rb') as flux:
+        for bloc in iter(lambda: flux.read(1 << 20), b''):
+            calcul.update(bloc)
+    if calcul.hexdigest() != empreinte:
+        problemes.append(f'{chemin} empreinte fausse')
+# Dossiers permis : ceux qui mènent à un fichier de modeles.lock (un dossier vide en trop ferait
+# échouer test-sur-boitier.sh, qui refuse tout dossier de modèle inconnu).
+dossiers = {parent.as_posix() for chemin in attendus for parent in pathlib.PurePosixPath(chemin).parents}
+for chemin in sorted(cache.rglob('*')):
+    relatif = chemin.relative_to(cache).as_posix()
+    droits = chemin.lstat().st_mode & 0o7777
+    if chemin.is_dir() and not chemin.is_symlink():
+        if relatif not in dossiers:
+            problemes.append(f'{relatif} en trop')
+        elif droits != 0o755:
+            problemes.append(f'{relatif} en {droits:o}')
+    elif relatif not in attendus:
+        problemes.append(f'{relatif} en trop')
+    elif droits != 0o644:
+        problemes.append(f'{relatif} en {droits:o}')
+print(modeles, fichiers, ' ; '.join(problemes[:3]) or '-')
+FIN
+)"
+read -r nb_modeles nb_fichiers probleme_modeles <<<"${modeles:-0 0 lecture impossible}"
+if [ "$nb_modeles" = 2 ] && [ "$probleme_modeles" = - ] &&
+	[ "$(stat -c '%a' "$boite/immich/model-cache" 2>/dev/null)" = 755 ]; then
+	ok "modèles d'Immich : 2 modèles (recherche et texte), $nb_fichiers fichiers conformes à modeles.lock dans /opt/box/immich/model-cache"
+else
+	echec "modèles d'Immich dans /opt/box/immich/model-cache : $nb_modeles modèle(s) sur 2, problème(s) : $probleme_modeles"
+fi
+
+if [ -f "$R/etc/systemd/system/hakos-nextcloud-cron.service" ] && [ -f "$R/etc/systemd/system/hakos-nextcloud-cron.timer" ] &&
+	[ -n "$(lien "$R/etc/systemd/system/timers.target.wants/hakos-nextcloud-cron.timer")" ] &&
+	grep -q 'php -f /var/www/html/cron.php' "$R/etc/systemd/system/hakos-nextcloud-cron.service"; then
+	ok "tâches de fond de Nextcloud : hakos-nextcloud-cron.timer activé (toutes les 5 minutes)"
+else
+	echec "tâches de fond de Nextcloud : hakos-nextcloud-cron.service ou .timer absent, ou minuteur non activé"
+fi
+
+# --- « Gérer ma HAKO » (service hakos-gestion et sa page) ---
+
+manque=""
+for chemin in gestion/gestion.py gestion/session.py gestion/travaux.py gestion/reglages.py \
+	gestion/contexte.py gestion/disques.py gestion/moteur_copie.py gestion/modules/__init__.py \
+	gestion/envoi_photos.py gestion/modules/copie.py gestion/modules/personnes.py gestion/modules/fichiers.py \
+	gestion/modules/photos_import.py gestion/modules/photos_export.py gestion/modules/photos_famille.py \
+	gestion/modules/photos_invites.py gestion/modules/photos_cadre.py gestion/modules/sante.py \
+	gestion/modules/boitier.py home/site/cadre/index.html home/site/cadre/cadre.js home/site/cadre/cadre.css \
+	home/nginx/cadre.conf \
+	home/site/gerer/index.html home/site/gerer/gerer.js home/site/gerer/gerer.css; do
+	[ -s "$boite/$chemin" ] || manque="$manque $chemin"
+done
+if [ -z "$manque" ] && [ "$(stat -c '%a' "$boite/gestion/gestion.py" 2>/dev/null)" = 755 ] &&
+	[ -f "$R/etc/systemd/system/hakos-gestion.service" ] &&
+	[ -n "$(lien "$voulus/hakos-gestion.service")" ] &&
+	grep -q '^ConditionPathExists=/var/lib/hakos/installee$' "$R/etc/systemd/system/hakos-gestion.service" &&
+	grep -q '^d /run/hakos-gestion ' "$R/etc/tmpfiles.d/hakos.conf" &&
+	grep -q '^d /run/hakos-disques 0700 root root' "$R/etc/tmpfiles.d/hakos.conf" &&
+	[ "$(grep -cxE 'exfat|vfat|fuse' "$R/etc/modules-load.d/hakos.conf" 2>/dev/null)" = 3 ]; then
+	ok "« Gérer ma HAKO » : service et page présents, gestion.py exécutable, hakos-gestion.service activé (après l'installation seulement), pilotes des disques chargés au démarrage"
+else
+	echec "« Gérer ma HAKO » incomplet : manque${manque:- rien}, ou gestion.py non exécutable, ou hakos-gestion.service absent, non activé ou sans sa condition, ou dossiers tmpfiles absents, ou pilotes des disques (modules-load.d) absents"
+fi
+
 # --- Services systemd et paquets ---
 
 inactives=""
@@ -377,6 +509,19 @@ if [ "$etats" = "installed installed installed installed" ]; then
 	ok "paquets docker-ce, docker-compose-plugin, nftables et python3 installés"
 else
 	echec "docker-ce, docker-compose-plugin, nftables et python3 : $etats"
+fi
+etats="$(etat_paquet smartmontools) $(etat_paquet qrencode)"
+smartd="$(lien "$R/etc/systemd/system/multi-user.target.wants/smartmontools.service")"
+if [ "$etats" = "installed installed" ] && [ -z "$smartd" ]; then
+	ok "paquets smartmontools (santé du disque, smartd désactivé) et qrencode (QR code) installés"
+else
+	echec "smartmontools et qrencode : $etats, smartd activé : « ${smartd:-non} »"
+fi
+etats="$(etat_paquet exfatprogs) $(etat_paquet parted) $(etat_paquet dosfstools) $(etat_paquet ntfs-3g)"
+if [ "$etats" = "installed installed installed installed" ]; then
+	ok "paquets des disques USB installés : exfatprogs, parted, dosfstools, ntfs-3g"
+else
+	echec "exfatprogs, parted, dosfstools et ntfs-3g : $etats"
 fi
 connect="$(etat_paquet rpi-connect-lite)"
 case "$connect" in

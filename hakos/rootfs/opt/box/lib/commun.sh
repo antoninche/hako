@@ -30,10 +30,19 @@ HAKOS_SERVICES=(home immich nextcloud)
 # Administrateur technique de Nextcloud : il ne sert qu'à son installation, au premier démarrage.
 HAKOS_NC_TECHNIQUE=hakos-installation
 
+# Applications de Nextcloud désactivées par reglages_nextcloud (lib/premier-demarrage.sh) : elles
+# appellent internet ou n'ont pas de sens dans la maison (enquête, annonces, mises à jour, météo,
+# applications externes, fédération, accueil des nouveaux comptes, abonnement de support).
+HAKOS_NC_APPLIS_COUPEES=(survey_client nextcloud_announcements updatenotification weather_status app_api
+	federation firstrunwizard support)
+
 # Apprentissage automatique d'Immich : actif à partir de 7 Gio de MemTotal (7 × 1024 × 1024 kio).
+# Les réglages d'Immich sont toujours ceux de immich/config/hakos.json (IMMICH_CONFIG_FILE, posé
+# dans immich/docker-compose.yml) ; en dessous du seuil, la ligne HAKOS_LIGNE_SANS_ML du .env coupe
+# l'apprentissage automatique (une variable IMMICH_CONFIG_* l'emporte sur le fichier).
 HAKOS_SEUIL_ML_KIO=7340032
 HAKOS_LIGNE_ML="COMPOSE_PROFILES=ml"
-HAKOS_LIGNE_SANS_ML="IMMICH_CONFIG_FILE=/usr/src/app/hakos/immich-sans-ml.json"
+HAKOS_LIGNE_SANS_ML="IMMICH_CONFIG_MACHINE_LEARNING_ENABLED=false"
 
 journal() {
 	printf '%s\n' "$*"

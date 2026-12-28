@@ -1,0 +1,25 @@
+# Fichiers des modèles d'Immich livrés dans l'image : modeles/ sur le Mac, puis
+# /opt/box/immich/model-cache/ sur la box. Écrit par scripts/recuperer-modeles.sh --relever
+# depuis l'API publique de Hugging Face, aux commits de versions.env : ne pas modifier à la main.
+# « modele <dossier> <commit> », puis « fichier <chemin> <octets> <genre> <empreinte> » :
+# genre sha256 pour les fichiers rangés par Git LFS, blob (empreinte git) pour les autres.
+# Sans les fichiers *.armnn et *.rknn.
+modele clip/ViT-B-16-SigLIP__webli/v2 725bf4e7da927889c8c9aed72ae5f4b1df07839c
+fichier clip/ViT-B-16-SigLIP__webli/v2/.gitattributes 2170 blob 3e9524e3829a37fbc79bfe57da8396d4ba36f241
+fichier clip/ViT-B-16-SigLIP__webli/v2/README.md 320 blob 0bddbb6d5331139dc8614a4db1273df336f655af
+fichier clip/ViT-B-16-SigLIP__webli/v2/config.json 506 blob cd00c9d82fc4eef8bf5286eb3809f2c0b867e116
+fichier clip/ViT-B-16-SigLIP__webli/v2/textual/model.onnx 131187 sha256 131c788340a42cb3c0604b9c9c8cf8d2d9493380234b953f446fdba1a8872bee
+fichier clip/ViT-B-16-SigLIP__webli/v2/textual/model.safetensors 391950408 sha256 ae6cc3bdecdb7d389682bec0fb8d324e34bf982fb18c927b8cf75b58918e41f5
+fichier clip/ViT-B-16-SigLIP__webli/v2/textual/special_tokens_map.json 2533 blob b4d2a0893c5e28e4942b879e9dc94b0fbecdc650
+fichier clip/ViT-B-16-SigLIP__webli/v2/textual/tokenizer.json 2422911 blob 5d668d5546d62e076d2162d42a59a2b42ab8c00f
+fichier clip/ViT-B-16-SigLIP__webli/v2/textual/tokenizer_config.json 2467 blob e8ea5a66cddeb12aaec7817030eff6a12319e023
+fichier clip/ViT-B-16-SigLIP__webli/v2/visual/model.onnx 155943 sha256 896c732bf4aa73cb5c655e18130d4b8280a91ebc6a6ab534da25101ae5700bd1
+fichier clip/ViT-B-16-SigLIP__webli/v2/visual/model.safetensors 369189984 sha256 01564d1f38ee20913f52fbf28b079851ff9e2e0ab42daa3ee356f47ce31ded86
+fichier clip/ViT-B-16-SigLIP__webli/v2/visual/preprocess_cfg.json 154 blob 9168233fb078eda5bf4d228a97479120ba8fca19
+modele ocr/PP-OCRv5_mobile/v2 6af87ddd44d5a7cda911b589641965fdcfc1cd44
+fichier ocr/PP-OCRv5_mobile/v2/.gitattributes 2739 blob 291a84f38e198c6562dec77ddc57b19a661ac2d1
+fichier ocr/PP-OCRv5_mobile/v2/detection/model.onnx 54558 sha256 ba5c4a6b33635915776783fa1ce8de4404380137e237308c0c1983dd638eced8
+fichier ocr/PP-OCRv5_mobile/v2/detection/model.safetensors 4207304 sha256 44436c7ebc47a522a9774433a772a825788d8015c207ce72d25cbc4a47a08ff3
+fichier ocr/PP-OCRv5_mobile/v2/recognition/charset.txt 74012 blob 567898b49de2707853454682f05e0c504c0085b9
+fichier ocr/PP-OCRv5_mobile/v2/recognition/model.onnx 131697 sha256 4a5c35ed8cac22e5be23cbda21d4ab312d972505989768b51d65df61a6f495d9
+fichier ocr/PP-OCRv5_mobile/v2/recognition/model.safetensors 16449900 sha256 57da6ade3c7b617681a6d465e2435c6b9c7b06d99d7224033bd8cf1371a07d3d

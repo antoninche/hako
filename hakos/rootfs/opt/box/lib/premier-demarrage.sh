@@ -473,6 +473,54 @@ nextcloud_sans_compte() {
 	fi
 }
 
+# Étape 6, suite : réglages de Nextcloud pour la box (conception, section 8). Langue, région et
+# fuseau français ; ni recherche de mise à jour, ni magasin d'applications, ni lien vers l'aide en
+# ligne, ni aperçu des liens internet ; aucun fichier d'exemple dans les nouveaux comptes ; aucun
+# partage avec d'autres serveurs ; applications inutiles dans la maison désactivées ; tâches de
+# fond lancées par hakos-nextcloud-cron.timer, les plus lourdes la nuit (fenêtre de 1 h à 5 h UTC).
+# Chaque commande pose une valeur, sans rien lire de l'étape en cours : la fonction se rejoue sans
+# dommage, par exemple après une mise à jour de Nextcloud (P13). Les valeurs du système vont dans
+# html/config/config.php et celles des applications dans la base : elles survivent à la
+# recréation du conteneur. Commandes et clés lues dans le code de Nextcloud 35.0.4 et dans son
+# config.sample.php ; leur effet n'est pas vérifié sur la box.
+reglages_nextcloud() {
+	local reglage cle app actives coupees=()
+	for reglage in default_language=fr default_locale=fr_FR default_phone_region=FR \
+		default_timezone=Europe/Paris skeletondirectory= templatedirectory=; do
+		occ_nextcloud config:system:set "${reglage%%=*}" --value="${reglage#*=}" >/dev/null ||
+			echec "réglage ${reglage%%=*} de Nextcloud impossible."
+	done
+	for cle in updatechecker appstoreenabled knowledgebaseenabled reference_opengraph; do
+		occ_nextcloud config:system:set "$cle" --type=boolean --value=false >/dev/null ||
+			echec "réglage $cle de Nextcloud impossible."
+	done
+	occ_nextcloud config:system:set maintenance_window_start --type=integer --value=1 >/dev/null ||
+		echec "réglage maintenance_window_start de Nextcloud impossible."
+	for cle in outgoing_server2server_share_enabled incoming_server2server_share_enabled \
+		outgoing_server2server_group_share_enabled incoming_server2server_group_share_enabled \
+		lookupServerEnabled lookupServerUploadEnabled; do
+		occ_nextcloud config:app:set files_sharing "$cle" --value=no >/dev/null ||
+			echec "réglage $cle du partage de Nextcloud impossible."
+	done
+	# Seules les applications actives sont désactivées : une application absente de l'image, ou
+	# déjà désactivée, est ignorée (app:disable la saute aussi, en rendant 0). Sortie JSON :
+	# {"enabled":{"<application>":"<version>",…}}.
+	actives=$(occ_nextcloud app:list --enabled --output=json) ||
+		echec "liste des applications de Nextcloud illisible."
+	for app in "${HAKOS_NC_APPLIS_COUPEES[@]}"; do
+		if [[ $actives == *"\"$app\":"* ]]; then
+			coupees+=("$app")
+		fi
+	done
+	if [ "${#coupees[@]}" -gt 0 ]; then
+		occ_nextcloud app:disable "${coupees[@]}" >/dev/null ||
+			echec "désactivation d'applications de Nextcloud impossible."
+	fi
+	occ_nextcloud background:cron >/dev/null || echec "réglage des tâches de fond de Nextcloud impossible."
+	journal "  Nextcloud : réglages de la box appliqués, ${#coupees[@]} application(s) désactivée(s)" \
+		"sur ${#HAKOS_NC_APPLIS_COUPEES[@]} (les autres l'étaient déjà ou sont absentes)"
+}
+
 # Étape 7 : fiche d'installation (0600) : /root/fiche-installation.txt, ou
 # $HAKOS_BOITE/fiche-installation.txt en essai. Elle ne contient aucun secret.
 ecrire_fiche() {

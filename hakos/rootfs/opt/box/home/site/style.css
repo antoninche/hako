@@ -1,8 +1,10 @@
 /*
- * Page d'état de la HAKO, servie par la box à http://hako.local (et page d'arrêt, arret.html).
+ * Page d'état de la HAKO, servie par la box à http://hako.local (et page d'arrêt, arret.html, et
+ * « Gérer ma HAKO », gerer/, qui ajoute gerer/gerer.css).
  * D'après la maquette validée le 14/11/2026 (Maquettes/hako-local-maquette.html) : couleurs,
  * polices, tailles et formes des jetons du site HAKO (tokens.css).
  * Aucune ressource externe : les polices sont dans fonts/, avec leur licence SIL OFL 1.1.
+ * Aucun style en ligne (politique de contenu : style-src 'self').
  */
 
 @font-face {
@@ -37,6 +39,7 @@
 	--noyer: #5f3e27;
 	--terre: #9a4e2b;
 	--caramel: #b9773f;
+	--caramel-fonce: #a8692f; /* point et barre « attention » : voir .dot.warn */
 	--olive: #5e6b45;
 	--perle: #e3d9c6;
 	--rouge: #8e3b2a;
@@ -172,17 +175,21 @@ section.block {
 	background: var(--olive);
 }
 
+/* Caramel plus foncé pour le point et la barre seulement : le caramel des jetons fait 2,96 sur le
+ * sable et 2,53 sur le lin, sous les 3:1 d'un élément non textuel (page-et-ton.md § 3.9). Celui-ci :
+ * 3,61 sur le sable, 3,10 sur le lin, 4,17 sur la crème. À reporter dans tokens.css s'il est gardé. */
 .dot.warn {
-	background: var(--caramel);
+	background: var(--caramel-fonce);
 }
 
 .dot.bad {
 	background: var(--rouge);
 }
 
+/* Un anneau noyer : la perle sur le sable ne se voyait presque pas (contraste 1,14). */
 .dot.attente {
-	background: var(--perle);
-	border: 2px solid var(--lin);
+	background: transparent;
+	border: 2px solid var(--noyer);
 }
 
 .muted {
@@ -237,7 +244,7 @@ section.block {
 }
 
 .bar i.warn {
-	background: var(--caramel);
+	background: var(--caramel-fonce);
 }
 
 .note {
@@ -252,6 +259,10 @@ section.block {
 	border-left-color: var(--rouge);
 }
 
+.note.ok {
+	border-left-color: var(--olive);
+}
+
 footer {
 	display: flex;
 	flex-wrap: wrap;
@@ -263,6 +274,221 @@ footer {
 	font-size: 0.95rem;
 }
 
+footer a {
+	display: inline-block;
+	padding: 0.35rem 0;
+}
+
+/* Boutons de la maquette : 44 px de haut au moins, le verbe de l'action écrit dessus. */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0.6rem 1.3rem;
+	border: 2px solid var(--chocolat);
+	border-radius: var(--r);
+	background: transparent;
+	color: var(--chocolat);
+	font: 700 1rem/1.25 var(--ui);
+	letter-spacing: 0.02em;
+	text-align: center;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.btn.primary {
+	background: var(--chocolat);
+	color: var(--creme);
+}
+
+.btn.primary:hover {
+	border-color: var(--terre);
+	background: var(--terre);
+}
+
+.btn.ghost:hover {
+	background: var(--lin);
+}
+
+.btn.danger {
+	border-color: var(--rouge);
+	background: var(--rouge);
+	color: var(--creme);
+}
+
+.btn.danger:hover {
+	border-color: var(--chocolat);
+	background: var(--chocolat);
+}
+
+.btn[aria-disabled='true'] {
+	opacity: 0.65;
+	cursor: progress;
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.8rem;
+	margin-top: 1.25rem;
+}
+
+/* Texte lu par les lecteurs d'écran seulement. */
+.pour-lecteur {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* Le travail en cours (copie, rangement…) : en haut de l'accueil et de « Gérer ma HAKO ». */
+.travail {
+	margin: 1.5rem 0;
+	padding: 1.25rem 1.5rem;
+	border: 2px solid var(--caramel);
+	border-radius: var(--r);
+	background: var(--sable);
+}
+
+.travail.travail-fini {
+	border-color: var(--olive);
+}
+
+.travail.travail-rate {
+	border-color: var(--rouge);
+}
+
+.travail .status {
+	align-items: flex-start;
+	margin: 0;
+}
+
+.travail .dot {
+	margin-top: 0.4em;
+}
+
+.travail-etat {
+	margin: 0.4rem 0 0;
+	font-size: 1.1rem;
+}
+
+.travail-phrase {
+	margin: 0.25rem 0 0;
+}
+
+.travail .muted {
+	margin: 0.5rem 0 0;
+}
+
+.travail .row {
+	margin-top: 1rem;
+}
+
+/* Aucun bouton montré : la rangée ne prend pas de place. */
+.travail .row:not(:has(> :not([hidden]))) {
+	display: none;
+}
+
+progress {
+	display: block;
+	width: 100%;
+	height: 0.85rem;
+	margin: 0.9rem 0 0.2rem;
+	overflow: hidden;
+	border: 1px solid var(--noyer);
+	border-radius: 99px;
+	background: var(--creme);
+	color: var(--olive);
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+progress::-webkit-progress-bar {
+	background: var(--creme);
+}
+
+progress::-webkit-progress-value {
+	border-radius: 99px;
+	background: var(--olive);
+}
+
+progress::-moz-progress-bar {
+	border-radius: 99px;
+	background: var(--olive);
+}
+
+/* « À faire » : ce qui demande un geste, la plus importante en premier. */
+.a-faire {
+	margin: 0 0 2rem;
+}
+
+.a-faire h2 {
+	margin-bottom: 0.75rem;
+	font-size: 1.5rem;
+}
+
+.a-faire-liste {
+	display: grid;
+	gap: 0.75rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.a-faire-carte {
+	padding: 1rem 1.1rem 1.1rem;
+	border: 1px solid var(--lin);
+	border-radius: var(--r);
+	background: var(--sable);
+}
+
+.a-faire-carte .status {
+	align-items: flex-start;
+	margin: 0;
+	font-size: 1.1rem;
+}
+
+.a-faire-carte .dot {
+	margin-top: 0.4em;
+}
+
+.a-faire-carte p {
+	margin: 0.3rem 0 0;
+	font-size: 1rem;
+}
+
+.a-faire-carte .btn {
+	margin-top: 0.75rem;
+}
+
+.a-faire-plus {
+	margin: 0.75rem 0 0;
+}
+
+/* Le bouton « Gérer ma HAKO » de l'accueil, sous l'état. */
+.gerer-lien {
+	margin: 0 0 1.5rem;
+}
+
+.gerer-lien .muted {
+	margin: 0.5rem 0 0;
+}
+
+@media (max-width: 30rem) {
+	.row > .btn,
+	.gerer-lien .btn {
+		width: 100%;
+	}
+}
+
 [hidden] {
 	display: none !important;
 }
@@ -270,5 +496,6 @@ footer {
 @media (prefers-reduced-motion: reduce) {
 	* {
 		transition: none !important;
+		animation: none !important;
 	}
 }

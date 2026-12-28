@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fr">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="color-scheme" content="light">
+		<title>Gérer ma HAKO</title>
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+		<link rel="stylesheet" href="/style.css">
+		<link rel="stylesheet" href="/gerer/gerer.css">
+		<script src="/gerer/gerer.js" defer></script>
+	</head>
+	<body>
+		<div class="wrap">
+			<header>
+				<svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2054.78 364.07" role="img" aria-label="HAKO" focusable="false"><path fill="currentColor" d="m9.3 90.92 16.91 27.64c8.85-7.93 16.68-16.8 23.85-26.14 2.46-3.2 4.3-4.49 6.68-8.8 1.11-2.01 2.53-3.87 3.7-5.87 1.79-3.02 3.15-5.94 5-9.04h21.55c1.72 3 2.64 5.7 3.98 8.82 1.42 3.28 2.66 6.59 4.01 9.86.23.56 1.65 2.94 1.75 3.28.15.46.02 1.14.2 1.72 1.57 5.2 4 11.78 6.25 16.87l33.97-9.4c-1.17-2.19-1.67-5.35-2.6-7.66-3.08-7.7-7.68-16.95-13.1-23.16l53.2-.34V39.2H76.23c.7-2.44 8.31-23.74 9.22-24.64.97-.96 3.42-1.12 4.5-1.58.78-.33 2.32-1.61 2.85-2-.51-1.18-1.13-3.37-2.23-4.15C87.17 4.4 64.25 2.37 58.26 0c-2.3 3.66-3.32 8.11-4.36 12.65-.15.68-.01 1.5-.16 2.07-.11.42-.54.56-.74.9-.33.56-.66 2.17-1.05 3.11-.94 2.23-2.15 5.9-3.02 8.45-.18.54-.06 1.23-.23 1.63C42.24 44.41 34 61.43 23.48 75c-4.3 5.53-9.79 10.55-14.17 15.92M153 98.54l21.6 23.16c11.59-10.84 21.1-23.57 28.83-36.98 2.97-5.14 5.67-11 8.81-15.99h24.9a168 168 0 0 1 9.86 22.3c.36.96 1.5 2.9 1.73 3.63 1.53 4.82 2.5 9.77 4.5 14.6l34.97-7.56c-1.84-10.36-9.52-25.1-16.76-32.63l73.36-.36V39.2l-123.43-.13c2.75-5.78 4.8-12.7 7.2-18.8.2-.52 1.75-5.3 2-5.55 1.14-1.18 3.43-1.2 4.64-1.74.73-.33 2.9-2.59 3.13-2.82l-2.7-3.76-32.7-6.21c-.48 3.75-2.03 8.58-2.98 12.38-5.28 20.94-13.37 41.69-25.29 60.23-.41.64-1.43 1.57-1.95 2.32a174 174 0 0 1-19.73 23.42m-76.21 17.74v47.92H10.77v29.53l63.82.12c-1.83 6.15-5.57 13.02-8.57 18.92-10.8 21.3-25.19 42.2-43.3 58.87-2.57 2.36-5.97 4.69-8.5 7-1.04.94-2.67 2.56-3.74 3.35-3.48 2.54-7.24 4.47-10.47 7.53l16.81 33.63c6.15-3.74 10.66-7.91 16.06-12.51 14.37-12.21 27.07-27.36 35.67-43.99 1.67-3.22 3.35-6.14 4.98-9.38.5-1 .9-2.66 1.38-3.61.36-.72 1.35-.96 1.61-1.45l.26 111.86h30.62l.27-121.54a255 255 0 0 1 41.98 40.01l18.56-30.82c-15.05-16.73-40.7-30.93-60.64-42.07-.1-1.84-.52-14.18-.16-15.1.14-.38 1.14-.85 1.44-.85h57.94v-29.5h-59.38l.04-38.08 5.44-6.96c-1.38-1.56-1.56-2.06-3.77-2.9-2.15-.8-28.8-.04-32.34.02m106 19.9v224.74h25.97v-12.53c32.76-.66 66.27-.66 99.03 0v7.82h26.01V136.2Zm125 62.38h-99V161h99Zm0 24.81V261c-32.77.64-66.23.65-99 .03V223.4c32.77-.64 66.23-.65 99-.03m0 100.2h-99V286h99ZM885.8 22.7v323.25h97.94V208.2h171.4v137.75h96.6V22.7Zm266.97 47.5v90.12H985.56V70.2Zm536.01-47.5v234.77l78.14 88.72h287.85V22.7Zm269.99 47.5v228.5h-119.06l-54.94-62.37V70.2Zm-1471-47v323h95V208.08h168v138.11h97V23.2h-97v137.37h-168V23.2Zm802 0v323h95v-140h47.36l121.98 140h105.98l-140.45-164.92 140.1-158.08h-109.2l-118.9 136h-46.87v-136Z"/></svg>
+				<a class="lien-accueil" href="/">Accueil</a>
+			</header>
+
+			<div class="bande-session" id="bande-session" hidden>
+				<p>Vous agissez comme personne responsable.</p>
+				<button type="button" class="btn" id="terminer">Terminer</button>
+			</div>
+
+			<section class="travail" id="bande-travail" aria-labelledby="travail-titre" hidden>
+				<p class="status"><span class="dot warn" id="travail-point" aria-hidden="true"></span><span id="travail-titre"></span></p>
+				<p class="travail-etat"><span id="travail-etat"></span> <strong id="travail-debrancher"></strong></p>
+				<progress id="travail-barre" max="100" aria-labelledby="travail-titre" aria-describedby="travail-phrase"></progress>
+				<p class="travail-phrase" id="travail-phrase"></p>
+				<p class="muted travail-etape" id="travail-etape" hidden></p>
+				<p class="muted" id="travail-fermer-page">Vous pouvez fermer cette page&nbsp;: le travail continue.</p>
+				<p class="message" id="travail-message" tabindex="-1" hidden></p>
+				<div class="row travail-boutons">
+					<button type="button" class="btn ghost" id="travail-arreter" hidden>Arrêter</button>
+					<button type="button" class="btn ghost" id="travail-fermer" hidden>Fermer ce message</button>
+				</div>
+			</section>
+
+			<main>
+				<h1 id="titre-page" tabindex="-1">Gérer ma HAKO</h1>
+				<noscript><p class="note">Cette page a besoin de JavaScript, un réglage du navigateur qui est actif d’habitude. Essayez avec un autre navigateur, ou <a href="https://antoninche.github.io/hako/contact/">écrivez-nous</a>.</p></noscript>
+
+				<section class="block connexion" id="ecran-mot" aria-labelledby="mot-titre">
+					<h2 id="mot-titre" tabindex="-1">Mot de passe de la personne responsable</h2>
+					<p>Seule la personne responsable de la HAKO peut changer ses réglages.</p>
+					<p class="note" id="mot-raison" hidden></p>
+					<form id="mot-formulaire" method="post" novalidate>
+						<label for="mot">Mot de passe</label>
+						<p class="aide" id="mot-aide">Sur votre fiche, celui de la personne marquée «&nbsp;responsable de la HAKO&nbsp;». En minuscules, avec les tirets (-), sans espace.</p>
+						<input type="password" id="mot" name="mot" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="text" aria-describedby="mot-aide mot-erreur">
+						<label class="case"><input type="checkbox" id="mot-afficher"> Afficher ce que je tape</label>
+						<p class="err" id="mot-erreur" aria-live="polite"></p>
+						<button type="submit" class="btn primary" id="mot-bouton">Continuer</button>
+					</form>
+				</section>
+
+				<div class="gestion" id="ecran-gestion" hidden>
+					<div class="note bad" id="vue-erreur" hidden>
+						<p id="vue-erreur-texte" tabindex="-1"></p>
+						<button type="button" class="btn ghost" id="vue-reessayer">Réessayer</button>
+					</div>
+
+					<section class="a-faire" id="a-faire" aria-labelledby="a-faire-titre" hidden>
+						<h2 id="a-faire-titre">À faire</h2>
+						<ul class="a-faire-liste" id="a-faire-liste"></ul>
+					</section>
+
+					<div class="gestion-corps">
+						<nav class="rubriques" id="rubriques" aria-labelledby="rubriques-titre">
+							<h2 class="pour-lecteur" id="rubriques-titre">Rubriques</h2>
+							<ul id="rubriques-liste"></ul>
+							<p class="muted" id="rubriques-vide" hidden>Rien à régler pour le moment.</p>
+						</nav>
+
+						<section class="rubrique" id="rubrique" aria-labelledby="rubrique-titre" hidden>
+							<a class="retour-liste" href="#rubriques">Toutes les rubriques</a>
+							<h2 id="rubrique-titre" tabindex="-1"></h2>
+							<p class="rubrique-texte" id="rubrique-texte"></p>
+							<p class="message" id="rubrique-message" tabindex="-1" hidden></p>
+							<section class="fichier" id="fichier" aria-labelledby="fichier-titre" hidden>
+								<h3 id="fichier-titre" tabindex="-1"></h3>
+								<p class="muted">Enregistrez-le sur cet appareil, ou copiez son texte.</p>
+								<div class="row">
+									<a class="btn primary" id="fichier-enregistrer" download>Enregistrer le fichier</a>
+									<button type="button" class="btn ghost" id="fichier-voir" aria-expanded="false" aria-controls="fichier-copie">Voir le texte</button>
+									<button type="button" class="btn ghost" id="fichier-fermer">Fermer</button>
+								</div>
+								<div class="fichier-copie" id="fichier-copie" hidden>
+									<label for="fichier-texte">Texte du fichier</label>
+									<textarea id="fichier-texte" rows="12" readonly spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+									<div class="row">
+										<button type="button" class="btn ghost" id="fichier-copier">Copier</button>
+									</div>
+									<p class="message" id="fichier-copie-message" tabindex="-1" hidden></p>
+								</div>
+							</section>
+							<div id="rubrique-cartes"></div>
+						</section>
+					</div>
+				</div>
+
+				<section class="ecran-fiche" id="ecran-fiche" aria-labelledby="fiche-titre" hidden>
+					<div class="fiche" id="fiche">
+						<p class="fiche-marque">HAKO</p>
+						<h2 id="fiche-titre" tabindex="-1"></h2>
+						<dl class="lignes fiche-lignes" id="fiche-lignes"></dl>
+						<p class="fiche-note" id="fiche-note"></p>
+						<div class="fiche-qr" id="fiche-qr-bloc" hidden>
+							<canvas id="fiche-qr" width="0" height="0" role="img" aria-label="QR code de l’adresse écrite dessous"></canvas>
+						</div>
+						<p class="fiche-adresse" id="fiche-adresse" hidden></p>
+						<p class="fiche-date" id="fiche-date"></p>
+					</div>
+					<p class="note" id="fiche-unique" hidden>Imprimez cette fiche ou recopiez-la&nbsp;: la HAKO ne pourra plus l’afficher.</p>
+					<div class="row">
+						<button type="button" class="btn primary" id="fiche-imprimer">Imprimer ou enregistrer la fiche</button>
+					</div>
+					<label class="case" id="fiche-case" hidden><input type="checkbox" id="fiche-gardee" aria-describedby="fiche-erreur"> J’ai cette fiche&nbsp;: imprimée, enregistrée ou recopiée.</label>
+					<p class="err" id="fiche-erreur" aria-live="polite"></p>
+					<div class="row">
+						<button type="button" class="btn ghost" id="fiche-fermer">Fermer la fiche</button>
+					</div>
+				</section>
+			</main>
+
+			<p class="pour-lecteur" id="annonce" aria-live="polite"></p>
+
+			<footer><span id="pied">HakOS · http://hako.local</span><span>Besoin d’aide&nbsp;? <a href="https://antoninche.github.io/hako/installer/">Le guide sur le site HAKO</a> · <a href="https://antoninche.github.io/hako/contact/">Nous écrire</a></span></footer>
+		</div>
+
+		<dialog class="fenetre" id="fenetre" aria-labelledby="fenetre-titre" aria-describedby="fenetre-texte">
+			<form id="fenetre-formulaire" novalidate>
+				<h2 id="fenetre-titre"></h2>
+				<p id="fenetre-texte"></p>
+				<div class="champ" id="fenetre-taper" hidden>
+					<label for="fenetre-mot" id="fenetre-mot-libelle"></label>
+					<input type="text" id="fenetre-mot" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="fenetre-erreur">
+				</div>
+				<p class="err" id="fenetre-erreur" aria-live="polite"></p>
+				<div class="row">
+					<button type="submit" class="btn primary" id="fenetre-oui"></button>
+					<button type="button" class="btn ghost" id="fenetre-non">Annuler</button>
+				</div>
+			</form>
+		</dialog>
+	</body>
+</html>

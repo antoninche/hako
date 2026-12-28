@@ -5,12 +5,13 @@ RACINE := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 # Image à vérifier pour « make verifier-image IMAGE=deploy/… » (facultatif).
 IMAGE ?=
 
-.PHONY: aide images build build-dev build-prod lint verifier-image clean
+.PHONY: aide images modeles build build-dev build-prod lint verifier-image clean
 
 aide:
 	@echo "HakOS : construction de l'image système de la box HAKO."
 	@echo ""
 	@echo "  make images          télécharge les images Docker figées (arm64) et les enregistre dans images/"
+	@echo "  make modeles         télécharge les modèles d'Immich figés (modeles.lock) dans modeles/"
 	@echo "  make build-dev       construit l'image de l'équipe (SSH par clé), dans deploy/"
 	@echo "  make build-prod      construit l'image des clients (aucun accès), dans deploy/"
 	@echo "  make build           comme make build-prod"
@@ -20,6 +21,9 @@ aide:
 
 images:
 	@"$(RACINE)/scripts/recuperer-images.sh"
+
+modeles:
+	@"$(RACINE)/scripts/recuperer-modeles.sh"
 
 build-dev:
 	@"$(RACINE)/scripts/construire.sh" dev

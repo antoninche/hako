@@ -13,7 +13,8 @@
 #         stage-box/00-systeme verrouille ensuite le compte et masque SSH.
 #
 # Montés en lecture seule, au même chemin, dans le conteneur : stage-box/, rootfs/, images/,
-# scripts/ et versions.env. L'image arrive dans deploy/ avec SHA256SUMS et un journal.
+# modeles/, modeles.lock, scripts/ et versions.env. L'image arrive dans deploy/ avec SHA256SUMS
+# et un journal.
 # Compatible avec le bash 3.2 de macOS.
 set -euo pipefail
 
@@ -124,6 +125,13 @@ while IFS= read -r ref; do
 done <<<"$attendues"
 echo "Images Docker : ${#archives[@]} archives, une par image figée dans versions.env."
 
+# Modèles d'Immich livrés dans l'image : chaque fichier de modeles/ vérifié contre modeles.lock,
+# sans réseau. stage-box/02-applications refait la même vérification avant de les copier.
+[ -d "$RACINE/modeles" ] || erreur "le dossier modeles/ n'existe pas : lancez make modeles."
+if ! "$RACINE/scripts/recuperer-modeles.sh" --verifier; then
+	erreur "modeles/ ne correspond pas à modeles.lock : lancez make modeles."
+fi
+
 # Secrets du compte hako, jamais affichés.
 umask 077
 mkdir -p "$LOCAL"
@@ -181,7 +189,7 @@ unset cles
 : >"$SKIP_STAGE2"
 
 volumes="--volume $CONFIG:$CONFIG:ro"
-for chemin in stage-box rootfs images scripts versions.env; do
+for chemin in stage-box rootfs images modeles modeles.lock scripts versions.env; do
 	volumes="$volumes --volume $RACINE/$chemin:$RACINE/$chemin:ro"
 done
 

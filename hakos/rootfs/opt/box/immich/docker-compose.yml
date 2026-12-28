@@ -7,9 +7,14 @@
 #   - restart: unless-stopped au lieu de always ;
 #   - immich-machine-learning sous le profil compose « ml », que le premier démarrage active
 #     (COMPOSE_PROFILES=ml dans .env) si la box a au moins 7 Gio de mémoire ;
-#   - ./config monté dans immich-server : sans le profil « ml », IMMICH_CONFIG_FILE y désigne
-#     immich-sans-ml.json, qui coupe l'apprentissage automatique ;
-#   - cache des modèles dans ./model-cache au lieu d'un volume nommé ;
+#   - ./config monté dans immich-server, et IMMICH_CONFIG_FILE y désigne toujours hakos.json :
+#     réglages de HakOS (pas d'alerte de nouvelle version, pas de carte, modèles figés, rangement
+#     des photos par date). Sans le profil « ml », la ligne
+#     IMMICH_CONFIG_MACHINE_LEARNING_ENABLED=false du .env coupe l'apprentissage automatique ;
+#   - cache des modèles dans ./model-cache au lieu d'un volume nommé : l'image système y livre
+#     les modèles de recherche et de texte de hakos.json (scripts/recuperer-modeles.sh) ; un
+#     modèle déjà là n'est pas téléchargé (lu dans le code d'Immich, non essayé) ; celui des
+#     visages, pas livré (licence), est téléchargé par Immich au premier besoin ;
 #   - MACHINE_LEARNING_MODEL_REVISION: v2 gardé, bien que ce soit le défaut de la v4 ;
 #   - port publié sur 127.0.0.1:12283 seulement : le nginx de l'accueil sert le port 2283 au
 #     réseau de la maison et freine les essais de mot de passe (home/nginx/photos.conf).
@@ -31,6 +36,8 @@ services:
       - ./config:/usr/src/app/hakos:ro
     env_file:
       - .env
+    environment:
+      IMMICH_CONFIG_FILE: /usr/src/app/hakos/hakos.json
     ports:
       - '127.0.0.1:12283:2283'
     depends_on:

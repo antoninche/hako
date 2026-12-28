@@ -10,8 +10,10 @@
 #   3. recherche de secrets dans les fichiers suivis par git ou à suivre (non ignorés) : fichiers .env,
 #      clés privées, mots de passe en clair (CLÉ=valeur ou clé YAML dont le nom contient PASSWORD,
 #      PASS, SECRET ou TOKEN, avec une valeur littérale) ;
-#   4. tests unitaires de l'assistant de première installation (tests/assistant) et du socle
-#      (tests/socle : noms des applications, page d'état), python3.
+#   4. tests unitaires de l'assistant de première installation (tests/assistant), du socle
+#      (tests/socle : noms des applications, page d'état) et de « Gérer ma HAKO » (tests/gestion,
+#      tests/page, tests/gestion_disques, tests/gestion_moteur, tests/cadre),
+#      python3, et syntaxe des programmes Python de la box.
 # Une ligne « OK … » ou « ÉCHEC … » par contrôle, puis un bilan. Code de sortie 1 si un contrôle échoue.
 # Compatible avec le bash 3.2 de macOS.
 set -euo pipefail
@@ -19,7 +21,7 @@ set -euo pipefail
 RACINE="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 SHELLCHECK_IMAGE=koalaman/shellcheck:v0.11.0
 # Lignes que le premier démarrage ajoute au .env d'Immich selon la mémoire de la box.
-LIGNE_SANS_ML="IMMICH_CONFIG_FILE=/usr/src/app/hakos/immich-sans-ml.json"
+LIGNE_SANS_ML="IMMICH_CONFIG_MACHINE_LEARNING_ENABLED=false"
 LIGNE_ML="COMPOSE_PROFILES=ml"
 # Variables de docker compose qui fausseraient l'essai si elles venaient de l'environnement.
 unset COMPOSE_PROFILES COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_ENV_FILES
@@ -162,27 +164,39 @@ else
 	echec "secrets : mot de passe en clair possible (contenu non affiché) : $(printf '%s' "$lignes" | tr '\n' ' ')"
 fi
 
-# 4. Assistant de première installation : tests unitaires de Python (bibliothèque standard, sans
-#    réseau ni Docker), et syntaxe du script d'essai sur la box.
-if ! command -v python3 >/dev/null 2>&1; then
-	echec "python3 introuvable : tests de l'assistant non lancés"
-elif sortie="$(cd "$RACINE/tests/assistant" && python3 -B -m unittest -q 2>&1)"; then
-	ok "assistant : tests unitaires ($(sed -n 's/^Ran \([0-9]*\) tests.*/\1/p' <<<"$sortie") tests)"
-else
-	printf '%s\n' "$sortie" | tail -20
-	echec "assistant : tests unitaires en échec (ci-dessus)"
-fi
-if ! command -v python3 >/dev/null 2>&1; then
-	echec "python3 introuvable : tests du socle non lancés"
-elif sortie="$(cd "$RACINE/tests/socle" && python3 -B -m unittest -q 2>&1)"; then
-	ok "socle : tests unitaires des noms et de la page d'état ($(sed -n 's/^Ran \([0-9]*\) tests.*/\1/p' <<<"$sortie") tests)"
-else
-	printf '%s\n' "$sortie" | tail -20
-	echec "socle : tests unitaires en échec (ci-dessus)"
-fi
-if python3 -B -c 'import ast, sys; [ast.parse(open(f, encoding="utf-8").read(), f) for f in sys.argv[1:]]' \
+# 4. Tests unitaires de Python (bibliothèque standard, sans réseau ni Docker) : assistant de première
+#    installation, socle, « Gérer ma HAKO » (service, page, disques USB, moteur de copie) ; chaque
+#    dossier dans son propre processus (chacun a son commun.py). Puis syntaxe des programmes de la
+#    box et du script d'essai.
+# essais_python DOSSIER LIBELLÉ : lance les tests unitaires de tests/DOSSIER.
+essais_python() {
+	local sortie
+	if ! command -v python3 >/dev/null 2>&1; then
+		echec "python3 introuvable : tests de tests/$1 non lancés"
+	elif [ ! -d "$RACINE/tests/$1" ]; then
+		echec "tests/$1 introuvable"
+	elif sortie="$(cd "$RACINE/tests/$1" && python3 -B -m unittest -q 2>&1)"; then
+		ok "$1 : tests unitaires $2 ($(sed -n 's/^Ran \([0-9]*\) tests.*/\1/p' <<<"$sortie") tests)"
+	else
+		printf '%s\n' "$sortie" | tail -20
+		echec "$1 : tests unitaires en échec (ci-dessus)"
+	fi
+}
+essais_python assistant "de l'assistant de première installation"
+essais_python socle "des noms et de la page d'état"
+essais_python gestion "de « Gérer ma HAKO » (service et modules)"
+essais_python page "de la page « Gérer ma HAKO » (fausse API d'essai)"
+essais_python gestion_disques "des disques USB"
+essais_python gestion_moteur "du moteur de la copie de secours"
+essais_python cadre "du cadre photo (page et nginx)"
+# Grammaire de Python 3.13 (celui de la box, Debian trixie), même si le Mac a une version plus
+# récente ; ast ne contrôle que la grammaire, au mieux, pas les fonctions de la bibliothèque.
+syntaxe='v = min(sys.version_info[:2], (3, 13)); '
+syntaxe+='[ast.parse(open(f, encoding="utf-8").read(), f, feature_version=v) for f in sys.argv[1:]]'
+if python3 -B -c "import ast, sys; $syntaxe" \
 	"$RACINE/scripts/essai-assistant.py" "$RACINE"/rootfs/opt/box/assistant/*.py \
-	"$RACINE"/rootfs/opt/box/noms/*.py "$RACINE"/rootfs/opt/box/etat/*.py 2>/dev/null; then
+	"$RACINE"/rootfs/opt/box/noms/*.py "$RACINE"/rootfs/opt/box/etat/*.py \
+	"$RACINE"/rootfs/opt/box/gestion/*.py "$RACINE"/rootfs/opt/box/gestion/modules/*.py 2>/dev/null; then
 	ok "assistant : syntaxe Python des scripts de la box"
 else
 	echec "assistant : erreur de syntaxe Python (python3 -m py_compile pour le détail)"

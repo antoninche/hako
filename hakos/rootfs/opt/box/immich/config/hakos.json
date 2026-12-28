@@ -1,0 +1,26 @@
+{
+  "newVersionCheck": {
+    "enabled": false
+  },
+  "map": {
+    "enabled": false
+  },
+  "reverseGeocoding": {
+    "enabled": true
+  },
+  "machineLearning": {
+    "clip": {
+      "modelName": "ViT-B-16-SigLIP__webli"
+    },
+    "facialRecognition": {
+      "modelName": "buffalo_l"
+    },
+    "ocr": {
+      "modelName": "PP-OCRv5_mobile"
+    }
+  },
+  "storageTemplate": {
+    "enabled": true,
+    "template": "{{y}}/{{y}}-{{MM}}-{{dd}}/{{filename}}"
+  }
+}

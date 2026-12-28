@@ -1,0 +1,83 @@
+/*
+ * Cadre photo de la HAKO : la photo en plein écran sur fond noir, sa légende en bas, un message au
+ * centre quand il n'y a rien à montrer. Servi par le nginx des photos (hako-photos.local) : les polices
+ * de la page d'accueil n'y sont pas, on prend celles de l'appareil. Couleurs écrites en clair (pas de
+ * variables CSS) pour les vieilles tablettes ; reprises de ../style.css (crème #fdf7ef, sable #f2e6d6).
+ */
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: #000;
+	color: #fdf7ef;
+	font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	cursor: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.photo {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	background-color: #000;
+	background-position: center center;
+	background-repeat: no-repeat;
+	-webkit-background-size: contain;
+	background-size: contain;
+	opacity: 1;
+	-webkit-transition: opacity 1.2s ease;
+	transition: opacity 1.2s ease;
+}
+
+.photo.attente {
+	opacity: 0;
+}
+
+.legende {
+	position: absolute;
+	right: 1.5em;
+	bottom: 1.2em;
+	margin: 0;
+	padding: 0.35em 0.8em;
+	border-radius: 0.4em;
+	background: rgba(0, 0, 0, 0.45);
+	color: #f2e6d6;
+	font-size: 1.4em;
+	line-height: 1.3;
+	text-shadow: 0 1px 3px #000;
+}
+
+.legende:empty {
+	display: none;
+}
+
+.message {
+	position: absolute;
+	top: 50%;
+	left: 0;
+	right: 0;
+	margin-top: -3em;
+	padding: 0 2em;
+	text-align: center;
+	font-size: 1.6em;
+	line-height: 1.4;
+}
+
+.message p {
+	margin: 0 auto;
+	max-width: 30em;
+}
+
+.cache,
+.nuit .photo,
+.nuit .legende,
+.nuit .message {
+	display: none;
+}

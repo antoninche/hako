@@ -1,0 +1,15 @@
+# HakOS : tâches de fond de Nextcloud toutes les 5 minutes (hakos-nextcloud-cron.service), dès
+# 5 minutes après le démarrage. Installé dans /etc/systemd/system et activé par stage-box/03.
+# Les 5 minutes comptent depuis le dernier déclenchement, même quand le service a été sauté (box
+# pas encore installée, maintenance) : le minuteur ne s'arrête pas (code de systemd v257, non
+# essayé sur la box).
+
+[Unit]
+Description=HakOS : tâches de fond de Nextcloud toutes les 5 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

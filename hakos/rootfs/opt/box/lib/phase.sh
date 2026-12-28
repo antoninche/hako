@@ -4,7 +4,8 @@
 #                        lancé au démarrage par hakos-parefeu.service, avant Docker, et par le
 #                        premier démarrage avant les services
 #   phase.sh fin         à l'arrêt de hakos-assistant (ExecStopPost) : si la HAKO est installée,
-#                        applique, recharge le nginx de l'accueil et masque le service
+#                        applique, recharge le nginx de l'accueil, masque le service et démarre
+#                        hakos-gestion (sa condition, la HAKO installée, était fausse au démarrage)
 #   phase.sh recharger   applique, puis recharge le nginx de l'accueil s'il tourne (premier
 #                        démarrage qui refuse le matériel)
 #
@@ -22,6 +23,7 @@ ETAT=${HAKOS_ETAT:-/var/lib/hakos}
 ESSAI=${HAKOS_ESSAI:-0}
 UTILISATEUR=hakos-assistant
 SERVICE=hakos-assistant.service
+GESTION=hakos-gestion.service
 
 journal() { printf '%s\n' "$*"; }
 echec() {
@@ -102,6 +104,13 @@ fin() {
 		journal "$SERVICE masqué : la première installation est faite."
 	else
 		journal "attention : $SERVICE n'a pas pu être masqué (il ne redémarre pas : $ETAT/installee existe)."
+	fi
+	# Sans attendre (--no-block) : ce script tourne pendant l'arrêt de l'assistant (ExecStopPost) ;
+	# systemd démarre le service ensuite, et un échec se lit dans journalctl -u hakos-gestion.
+	if systemctl start --no-block "$GESTION" >/dev/null 2>&1; then
+		journal "Démarrage de $GESTION demandé (« Gérer ma HAKO »)."
+	else
+		journal "attention : $GESTION n'a pas pu être démarré (il démarrera avec la HAKO)."
 	fi
 }
 
