@@ -74,6 +74,7 @@ from gestion import (  # noqa: E402
     reponse_action, resultat_public,
 )
 from gestion import texte as texte_demande  # noqa: E402
+import telephones  # noqa: E402 : modules/ est mis dans sys.path par gestion.py
 from session import (  # noqa: E402
     LONGUEUR_MAX, MESSAGE_FAUX, MESSAGE_FAUX_ENCORE, MESSAGE_VIDE, attente_minutes, empreinte,
     message_attente,
@@ -338,6 +339,7 @@ class Maison:
         self.essais_faux = 0
         self.dernier_faux = 0.0
         self.panne_jusqua = 0.0
+        self.qr_donnes = {}   # id de la personne → QR codes donnés (dates), pour la carte des téléphones
         self.personnes = [
             {'id': 'p1', 'prenom': 'Léa', 'identifiant': 'lea@hako.local', 'responsable': True,
              'place': '182 Go', 'derniere': 'hier', 'retard': 0, 'retire': False},
@@ -704,6 +706,19 @@ class Maison:
                           'champs': [{'id': 'prenom', 'libelle': 'Prénom', 'type': 'texte',
                                       'aide': 'Il sert aussi à faire son identifiant.'}]}],
              'elements': []},
+            {'id': telephones.CARTE, 'rubrique': 'personnes', 'ordre': 25, 'titre': 'Connecter un téléphone',
+             'texte': telephones.TEXTE, 'etat': None, 'lignes': [], 'choix': [], 'actions': [],
+             'elements': [{'id': p['id'], 'titre': p['prenom'], 'etat': None,
+                           'texte': telephones.phrase_element(self.qr_donnes.get(p['id'], []),
+                                                              datetime.now().astimezone()),
+                           'actions': [{'id': 'connecter', 'libelle': 'Connecter un téléphone',
+                                        'style': 'principal', 'confirmer': None, 'champs': []},
+                                       {'id': 'deconnecter', 'libelle': 'Déconnecter ses téléphones',
+                                        'style': 'danger', 'champs': [],
+                                        'confirmer': {'titre': f'Déconnecter les téléphones de {p["prenom"]}',
+                                                      'bouton': 'Déconnecter',
+                                                      'texte': 'Essai : rien n’est déconnecté.'}}]}
+                          for p in actives]},
             {'id': 'personnes-album', 'rubrique': 'personnes', 'ordre': 30, 'titre': 'Album « La famille »',
              'texte': '', 'etat': None, 'lignes': [], 'actions': [], 'elements': [],
              'choix': [self._choix('personnes-album', 'album',
@@ -932,6 +947,18 @@ class Maison:
 
     def _agir(self, carte, action, element, champs):
         cle = (carte, action)
+        if cle == (telephones.CARTE, 'connecter'):
+            personne = next(p for p in self.personnes if p['id'] == element)
+            # Mot de passe d'application inventé pour l'essai : rien ne répond derrière.
+            faux = secrets.token_hex(36)
+            self.qr_donnes.setdefault(element, []).append(
+                {'cree': datetime.now().astimezone().isoformat(timespec='seconds')})
+            fiche = telephones.fiche(personne['prenom'], personne['identifiant'],
+                                     qr_code(telephones.texte_qr(personne['identifiant'], faux)))
+            return {'message': f'Voici le QR code pour le téléphone de {personne["prenom"]}.', 'fiche': fiche}
+        if cle == (telephones.CARTE, 'deconnecter'):
+            self.qr_donnes.pop(element, None)
+            return {'message': 'Essai : les téléphones seraient déconnectés de Mes fichiers.'}
         if cle == ('copie-disque', 'copier'):
             self.lancer('copie')
             return {'message': 'La copie commence.'}

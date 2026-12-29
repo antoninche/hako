@@ -38,6 +38,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -556,6 +557,51 @@ def essai_personnes(bilan, gestion, applications):
     return element['id'], ident
 
 
+def essai_telephones(bilan, gestion, applications, ident):
+    """Connecter un téléphone : un mot de passe d'application de Nextcloud, son QR code, puis déconnecter."""
+    prefixe = 'Téléphone connecté par la HAKO'
+
+    def siens():
+        try:
+            liste = json.loads(applications.occ('user:auth-tokens:list', '--output=json', ident) or '[]')
+        except ValueError:
+            return None
+        return [j['id'] for j in liste if str(j.get('name', '')).startswith(prefixe)]
+
+    element = next((e for e in gestion.carte('telephones')['elements'] if e['titre'] == PRENOM), None)
+    bilan.verifier(element is not None, 'carte « Connecter un téléphone » : la personne d’essai y est')
+    if element is None:
+        return
+    avant = siens() or []
+    code, reponse, _ = gestion.faire('telephones', 'connecter', element['id'])
+    qr = (reponse.get('fiche') or {}).get('qr') if isinstance(reponse, dict) else None
+    apres = siens() or []
+    bilan.verifier(code == 200 and isinstance(qr, list) and len(qr) >= 21 and len(apres) == len(avant) + 1,
+                   f'QR code donné, mot de passe d’application créé dans Nextcloud ({code})')
+    # Un mot de passe d'application fait comme celui du module (sans le mot de passe de la personne)
+    # ouvre bien Mes fichiers : le QR code n'en contient pas d'autre.
+    sortie = applications.occ('user:auth-tokens:add', '--name', 'essai', ident)
+    secret = sortie.splitlines()[-1].strip() if sortie else ''
+    applications.freiner_nextcloud()
+    bilan.verifier(len(secret) == 72 and applications.nextcloud_connexion(ident, secret) == 200,
+                   'un mot de passe d’application sans le mot de passe de la personne ouvre Mes fichiers')
+    liste = json.loads(applications.occ('user:auth-tokens:list', '--output=json', ident) or '[]')
+    for jeton in liste:
+        if jeton.get('name') == 'essai':
+            applications.occ('user:auth-tokens:delete', ident, str(jeton['id']))
+    element = next(e for e in gestion.carte('telephones')['elements'] if e['titre'] == PRENOM)
+    code, reponse, _ = gestion.faire('telephones', 'deconnecter', element['id'])
+    bilan.verifier(code == 200 and siens() == [],
+                   f'téléphones déconnectés : plus de mot de passe d’application de la HAKO ({code})')
+    # Le mot de passe d'application du QR code (72 lettres et chiffres) n'est écrit nulle part par le service.
+    textes = lancer('journalctl', '-u', 'hakos-gestion', '-o', 'cat', '--no-pager').stdout
+    for fichier in ('journal.json', 'reglages.json'):
+        chemin = Path('/var/lib/hakos/gestion') / fichier
+        textes += chemin.read_text(encoding='utf-8', errors='replace') if chemin.exists() else ''
+    trouves = re.findall(r'(?<![A-Za-z0-9])[A-Za-z0-9]{72}(?![A-Za-z0-9])', textes)
+    bilan.verifier(not trouves, f'aucun mot de passe d’application dans le journal ni les réglages ({len(trouves)})')
+
+
 def essai_fichiers(bilan, gestion, applications):
     valeurs = []
     for choix in (False, True):
@@ -728,6 +774,7 @@ def main():
                 print(f'Bilan : {bilan.reussis} contrôles réussis, {bilan.echecs} échec(s).')
                 return 1 if bilan.echecs else 0
             _, ident_essai = essai_personnes(bilan, gestion, applications)
+            essai_telephones(bilan, gestion, applications, ident_essai)
             essai_fichiers(bilan, gestion, applications)
             essai_carte(bilan, gestion, applications, disques, courriel)
             essai_secours(bilan, gestion, applications, disques, ident_essai)

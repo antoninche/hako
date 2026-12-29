@@ -154,8 +154,9 @@ ajouté allée autre bout complété contrôlé coupé d'un dossier dépôt envo
 l'album lien liens maintenance malgré mise mises montage ouverts partage partagé peut-être ports
 poursuivi prêts qr regarder remis remise rendu repris reste resté retiré sautée systemctl vide vus
 vérification vérifiée écriture éjection état
+téléphone téléphones appareil appareils d'application d'occ inattendue sortie relevé relevés toujours là
 '''.split())
-NOMS_MODULES = frozenset({'copie', 'personnes', 'sante', 'boitier', 'fichiers', 'photos'})
+NOMS_MODULES = frozenset({'copie', 'personnes', 'sante', 'boitier', 'fichiers', 'photos', 'telephones'})
 LEXIQUE |= NOMS_MODULES
 MOT_NOMBRE = re.compile(r'[0-9]+([.,][0-9]+)?(%|s|ms|°c|ko|mo|go|to|kio|mio|gio|tio)?|0x[0-9a-f]+')
 MOT_DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}(t[0-9:.+-]+)?|[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?')

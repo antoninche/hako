@@ -26,6 +26,8 @@
  * Une action peut donner un fichier à enregistrer (« telecharger ») : lien <a download> vers une
  * adresse blob: faite par la page (la politique de contenu ne règle pas les téléchargements), et le
  * texte dans une boîte à copier. Une fiche peut porter un QR code (« qr »), dessiné dans un <canvas>.
+ * Une fiche « secret » (QR code de connexion d'un téléphone) ne s'imprime pas (bouton caché, QR code
+ * masqué à l'impression) et se ferme quand la session finit.
  * La rubrique ouverte est dans l'adresse (/gerer/#copie) : la flèche de retour marche.
  */
 'use strict';
@@ -121,6 +123,7 @@ const page = {
 	messages: new Map(),       // zone → { texte, sorte } : réponses à garder d'un dessin à l'autre
 	ficheOuverte: false,
 	ficheUnique: false,        // la fiche ouverte ne sera plus montrée : la case la garde
+	ficheSecrete: false,       // la fiche vaut un mot de passe à montrer une fois : ni impression, ni reste
 	avantFiche: null,          // l'élément qui avait le focus avant la fiche
 	heureBox: null,            // heure de la HAKO (en-tête Date de sa dernière réponse)
 	compteur: 0,               // identifiants des éléments dessinés
@@ -356,7 +359,8 @@ function sessionPerimee() {
 		|| maintenant - session.debut > session.dureeMax * 1000;
 }
 
-// Ferme la session dans la page. raison : 'expiree' ou 'terminee'. La fiche ouverte reste là.
+// Ferme la session dans la page. raison : 'expiree' ou 'terminee'. La fiche ouverte reste là, sauf une
+// fiche « secret » (QR code de connexion d'un téléphone), fermée.
 function finirSession(raison) {
 	if (!session.jeton) return;
 	session.jeton = null;
@@ -383,6 +387,8 @@ function finirSession(raison) {
 		$('travail-debrancher').textContent = phraseConsigne(suivi.consigne);
 	}
 	if ($('fenetre').open) $('fenetre').close();
+	// Un QR code de connexion vaut un mot de passe : il ne reste pas à l'écran sans session.
+	if (page.ficheOuverte && page.ficheSecrete) fermerFiche();
 	const raisonTexte = raison === 'terminee' ? TEXTES.terminee : TEXTES.expiree;
 	$('mot-raison').textContent = raisonTexte;
 	$('mot-raison').hidden = false;
@@ -1088,6 +1094,8 @@ function validerFenetre(evenement) {
 // --- La fiche à imprimer : montrée une seule fois ---
 
 function ouvrirFiche(fiche, declencheur) {
+	// Un QR code de connexion arrivé après la fin de la session n'est pas montré.
+	if (fiche.secret === true && !session.jeton) return;
 	$('fiche-titre').textContent = texte(fiche.titre);
 	$('fiche-lignes').replaceChildren(...liste(fiche.lignes).map((ligne) => {
 		const div = element('div', 'ligne');
@@ -1097,6 +1105,11 @@ function ouvrirFiche(fiche, declencheur) {
 	$('fiche-note').textContent = texte(fiche.note);
 	$('fiche-note').hidden = !texte(fiche.note);
 	dessinerQr(fiche.qr);
+	$('fiche-qr').setAttribute('aria-label', texte(fiche.adresse) ? 'QR code de l’adresse écrite dessous'
+		: 'QR code à scanner avec le téléphone');
+	page.ficheSecrete = fiche.secret === true;
+	$('fiche').classList.toggle('fiche-secrete', page.ficheSecrete);
+	$('fiche-imprimer-rangee').hidden = page.ficheSecrete;
 	$('fiche-adresse').textContent = texte(fiche.adresse);
 	$('fiche-adresse').hidden = !texte(fiche.adresse);
 	$('fiche-date').textContent = TEXTES.ficheFaite(jour.format(new Date(page.heureBox || Date.now())));
@@ -1167,6 +1180,9 @@ function fermerFiche() {
 	dessinerQr(null);
 	page.ficheOuverte = false;
 	page.ficheUnique = false;
+	page.ficheSecrete = false;
+	$('fiche').classList.remove('fiche-secrete');
+	$('fiche-imprimer-rangee').hidden = false;
 	montrerEcrans();
 	const avant = page.avantFiche;
 	page.avantFiche = null;

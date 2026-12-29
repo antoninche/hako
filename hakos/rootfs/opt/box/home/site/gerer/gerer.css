@@ -612,6 +612,10 @@ select {
 		display: none !important;
 	}
 
+	.fiche-secrete .fiche-qr {
+		display: none !important;
+	}
+
 	.fiche {
 		margin: 0;
 		border-color: #000;

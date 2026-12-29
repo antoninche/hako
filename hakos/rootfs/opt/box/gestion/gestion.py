@@ -32,8 +32,10 @@ le socle vérifie que la carte, l'action, l'élément, le choix et les champs de
 que le module montre en ce moment, avant de l'appeler.
 
 Réponse d'une action (reponse_action) : « message » ; « fiche » {"titre", "lignes", "note", "qr"?,
-"adresse"?} : qr = lignes de 0 et de 1 (1 = point noir), autant de lignes que de colonnes, marge
-comprise, de 21 à 177 ; adresse = texte écrit sous le code ; « telecharger » {"nom", "texte"} : un
+"adresse"?, "unique"?, "secret"?} : qr = lignes de 0 et de 1 (1 = point noir), autant de lignes que de
+colonnes, marge comprise, de 21 à 177 ; adresse = texte écrit sous le code ; unique = vrai pour une
+fiche que la HAKO ne remontrera pas (un mot de passe : la page demande de la garder) ; secret = vrai
+pour un QR code qui vaut un mot de passe (la page ne l'imprime pas, et le ferme sans session) ; « telecharger » {"nom", "texte"} : un
 fichier que la page propose d'enregistrer, nom en [a-z0-9.-] (80 au plus), texte de 200 Kio au plus
 en UTF-8. Ce qui est hors format n'est pas donné à la page, et le journal le dit (sans le contenu).
 
