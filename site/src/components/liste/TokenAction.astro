@@ -1,0 +1,179 @@
+---
+/**
+ * Page ouverte depuis le lien d'un e-mail : confirmer son inscription
+ * (/bientot/confirmer/) ou se désinscrire (/bientot/desinscription/).
+ *
+ * Le lien porte un code après « # » (« #t=… ») : il ne part ni vers le
+ * serveur à l'ouverture de la page, ni vers un autre site. Ouvrir le lien ne
+ * fait rien tout seul (une messagerie qui ouvre les liens pour les vérifier ne
+ * confirme rien) : le script recopie le code dans le formulaire, puis la
+ * personne appuie sur le bouton. Le service répond par une redirection vers
+ * cette page, avec « ?etat=…#etat-… » : le message de cet état s'affiche
+ * (:target), sans script.
+ *
+ *   <TokenAction action="/api/confirmer" copy={waitlistPages.confirm} success="confirmed" />
+ */
+import Glyph from '../Glyph.astro';
+import PageIntro from '../PageIntro.astro';
+import RichText from '../texte/RichText.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { waitlistForm } from '../../content/bientot.ts';
+import type { RichText as RichTextValue } from '../../lib/texte/types.ts';
+
+interface Props {
+  /** Adresse du service qui reçoit le code. */
+  action: string;
+  copy: {
+    readonly meta: { readonly title: string; readonly description: string };
+    readonly kicker: string;
+    readonly title: string;
+    readonly lead: string;
+    readonly button: string;
+    readonly noToken: string;
+    readonly noScript: string | RichTextValue;
+    readonly states: Readonly<Record<string, { readonly title: string; readonly text: string }>>;
+    /** Sous un état d'échec : comment s'inscrire de nouveau (un lien par liste). */
+    readonly again?: RichTextValue;
+  };
+  /** État qui marque la réussite (coche verte) ; les autres montrent l'alerte. */
+  success: string;
+}
+
+const { action, copy, success } = Astro.props;
+const noScript = typeof copy.noScript === 'string' ? [copy.noScript] : copy.noScript;
+---
+
+<BaseLayout title={copy.meta.title} description={copy.meta.description} noindex>
+  <PageIntro title={copy.title} kicker={copy.kicker} width="narrow">
+    <p class="lead text-muted">{copy.lead}</p>
+  </PageIntro>
+
+  <div class="container-narrow token-page">
+    {Object.entries(copy.states).map(([state, text]) => (
+      <section
+        class="token-state surface-sable"
+        id={`etat-${state}`}
+        tabindex="-1"
+        aria-labelledby={`etat-${state}-titre`}
+      >
+        <Glyph
+          name={state === success ? 'check' : 'alert'}
+          class={
+            state === success ? 'token-state__icon token-state__icon--done' : 'token-state__icon'
+          }
+        />
+        <h2 class="token-state__title" id={`etat-${state}-titre`}>
+          {text.title}
+        </h2>
+        <p>{text.text}</p>
+        {state !== success && copy.again && (
+          <p>
+            <RichText parts={copy.again} />
+          </p>
+        )}
+      </section>
+    ))}
+
+    <form class="token-form" method="post" action={action} data-token-form>
+      <input type="hidden" name="t" value="" data-token />
+      <p class="token-form__note" data-token-missing hidden>
+        {copy.noToken}
+      </p>
+      <noscript>
+        <p class="token-form__note">
+          <RichText parts={noScript} />
+        </p>
+      </noscript>
+      <div>
+        <button
+          type="submit"
+          class="btn btn--primary"
+          disabled
+          data-token-submit
+          data-sending-text={waitlistForm.sending}
+        >
+          {copy.button}
+        </button>
+      </div>
+    </form>
+  </div>
+</BaseLayout>
+
+<script>
+  import { initTokenForm } from './token-form.ts';
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-token-form]')) {
+    initTokenForm(form);
+  }
+</script>
+
+<style>
+  .token-page {
+    display: grid;
+    gap: var(--space-xl);
+    padding-block-end: var(--space-section);
+  }
+
+  /* Un seul état visible : celui que désigne l'adresse (#etat-…). */
+  .token-state {
+    display: none;
+    gap: var(--space-s);
+    justify-items: start;
+    padding: clamp(var(--space-m), 5vw, var(--space-xl));
+    border-radius: var(--radius);
+    scroll-margin-top: calc(var(--header-height) + var(--space-m));
+  }
+
+  .token-state:target {
+    display: grid;
+  }
+
+  .token-state:focus {
+    outline: none;
+  }
+
+  .token-state > p {
+    margin: 0;
+  }
+
+  .token-state :global(.token-state__icon) {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    color: var(--link);
+  }
+
+  .token-state :global(.token-state__icon--done) {
+    color: var(--success);
+  }
+
+  .token-state__title {
+    margin: 0;
+    font-size: var(--step-2);
+    font-weight: 450;
+  }
+
+  /* Une fois la réponse affichée, le bouton n'a plus lieu d'être. */
+  .token-page:has(.token-state:target) .token-form {
+    display: none;
+  }
+
+  .token-form {
+    display: grid;
+    gap: var(--space-m);
+  }
+
+  .token-form__note {
+    margin: 0;
+    padding: var(--space-s) var(--space-m);
+    border-inline-start: 3px solid var(--line-strong);
+  }
+
+  .token-form__note[hidden] {
+    display: none;
+  }
+
+  .token-form :global(.btn:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+</style>

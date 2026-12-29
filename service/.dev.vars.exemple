@@ -1,0 +1,8 @@
+# Secrets pour « npm run dev » seulement. Copier ce fichier en .dev.vars
+# (ignoré par git) et remplacer chaque valeur par une longue suite au hasard,
+# par exemple : node -e "console.log(crypto.randomBytes(32).toString('base64url'))"
+# En ligne, chaque secret se tape avec « npx wrangler secret put NOM ».
+SECRET_JETONS=a-remplacer
+CLE_OPPOSITIONS=a-remplacer
+# Pour essayer la confirmation en local (les e-mails s'affichent dans le terminal) :
+# CONFIRMATION=oui

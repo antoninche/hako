@@ -36,7 +36,7 @@ const { intro } = page;
 const pointIcons: readonly UiIconName[] = ['laptop', 'info', 'box'];
 ---
 
-<BaseLayout title={page.meta.title} description={page.meta.description}>
+<BaseLayout title={page.meta.title} description={page.meta.description} countVisit={false}>
   {/* La démonstration ne doit rien pouvoir envoyer : en plus de la règle du
       site, cette page interdit toute connexion et tout envoi de formulaire.
       (En « astro dev », le rechargement automatique est donc coupé ici.) */}

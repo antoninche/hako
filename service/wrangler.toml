@@ -1,0 +1,41 @@
+# Un seul Worker : les pages du site (../site/dist) et le service (/api/*).
+# Rien ici n'est secret : les secrets se tapent avec « npx wrangler secret put NOM »
+# (SECRET_JETONS, CLE_OPPOSITIONS, et SMTP_MOT_DE_PASSE si ENVOI = "smtp").
+name = "hako"
+main = "src/worker.ts"
+compatibility_date = "2026-12-17"
+workers_dev = true
+
+[assets]
+directory = "../site/dist"
+binding = "ASSETS"
+# Seul /api/* passe par le code du Worker ; les pages sont servies directement.
+run_worker_first = ["/api/*"]
+not_found_handling = "404-page"
+
+# Base créée en Union européenne (choix définitif) :
+#   npx wrangler d1 create hako-liste --jurisdiction eu
+# puis recopier ici l'identifiant affiché.
+[[d1_databases]]
+binding = "DB"
+database_name = "hako-liste"
+database_id = "bfdefc31-b58f-4950-956d-041671fb7f0d"
+migrations_dir = "migrations"
+
+# Purge quotidienne, à 3 h 17 (UTC).
+[triggers]
+crons = ["17 3 * * *"]
+
+[vars]
+# « oui » seulement après l'essai d'envoi par Gmail réussi.
+CONFIRMATION = "non"
+# « smtp » pour envoyer par Gmail ; « journal » n'envoie rien.
+ENVOI = "journal"
+# Adresse Gmail du projet (à remplir avec ENVOI = "smtp").
+SMTP_UTILISATEUR = ""
+# Adresse qui reçoit l'alerte « Nouvelle inscription » (sans donnée personnelle).
+ALERTE_A = ""
+# Adresse publique du site, sans « / » final (vide : celle de la requête).
+SITE_URL = ""
+# Au-delà de ce nombre de visites dans la journée, le compteur n'écrit plus.
+VUES_PLAFOND = "20000"

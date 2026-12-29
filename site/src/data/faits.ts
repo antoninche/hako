@@ -1,12 +1,11 @@
 /**
  * Faits partagés : ce que plusieurs pages disent, écrit une seule fois.
  *
- * L'accès depuis l'extérieur de la maison, la copie de secours, les offres
- * qui comprennent le déménageur, le paiement, la garantie, la phrase qui
- * explique le nom, et ce qui s'affiche
- * à la place d'un prix pas encore fixé. L'accueil, les pages Offres,
- * Commander, La box, Notre engagement, Tutoriels et la FAQ lisent tous ce
- * fichier : un même fait s'y lit de la même façon, et une information
+ * Le lancement à venir, l'accès depuis l'extérieur de la maison, la copie
+ * de secours, les offres qui comprennent le déménageur, le paiement, la
+ * garantie, la phrase qui explique le nom, et ce qui s'affiche à la place
+ * d'un prix pas encore fixé. L'accueil, les pages Offres, La box, Notre
+ * engagement, Tutoriels et la FAQ lisent tous ce fichier : un même fait s'y lit de la même façon, et une information
  * manquante n'est recensée qu'une fois dans TODO.md.
  *
  * - Une information encore inconnue s'écrit todo('ce qui manque', '[texte
@@ -22,7 +21,7 @@
  * des guillemets « ». Un texte provisoire court (« [à confirmer] ») a une
  * espace insécable après « à », pour ne pas se couper en fin de ligne.
  */
-import { missing } from '../lib/commande/inline.ts';
+import { missing } from '../lib/texte/inline.ts';
 import { formatList } from '../lib/format.ts';
 import { type TodoValue } from '../lib/todo.ts';
 import { company } from './entreprise.ts';
@@ -30,6 +29,23 @@ import { pricing, type Offer, type OfferId, type StorageOption } from './tarifs.
 
 /** Morceaux d'une phrase mis bout à bout : du texte, ou une information manquante. */
 export type FactText = readonly (string | TodoValue)[];
+
+/* ---------- Lancement ---------- */
+
+/**
+ * Rien n'est encore en vente, ni Hako Home ni Hako Pro : on peut seulement
+ * s'inscrire sur la liste d'attente (/bientot/ et /bientot/pro/). Les deux
+ * offres portent l'étiquette « Bientôt » (src/components/SoonBadge.astro, la
+ * même que celle des tutoriels à venir) : cartes de l'accueil et de la page
+ * Offres, tableau comparatif. Le mot est « bientôt », jamais « bêta ».
+ */
+export const launch = {
+  /** Étiquette écrite à côté du nom des offres. */
+  label: 'Bientôt',
+  sentence: 'HAKO n’est pas encore en vente. Inscrivez-vous : vous serez prévenu dès le lancement.',
+  /** Les prix de src/data/tarifs.ts sont ceux prévus au lancement. */
+  plannedPrice: 'Prix prévu au lancement : il peut encore changer.',
+} as const;
 
 /* ---------- Accès depuis l'extérieur de la maison ---------- */
 
@@ -53,28 +69,22 @@ export const remoteAccess = {
  * La maintenance à distance de Hako Pro : un tunnel WireGuard, mis en place
  * seulement à la demande du client (réponse de l'équipe, 13 novembre 2026).
  * Repris par Notre engagement (« Zéro accès »), la page Offres et la FAQ.
+ * Au futur tant que HakOS ne contient pas ce tunnel.
  */
 export const proMaintenance =
-  'Pour Hako Pro, la maintenance à distance passe par un tunnel sécurisé entre votre box et nous : un VPN, c’est-à-dire un passage chiffré à travers internet, avec le logiciel libre WireGuard. Il n’est mis en place que si vous demandez la maintenance : sans votre demande, nous n’avons aucun accès à votre box.';
+  'Pour Hako Pro, la maintenance à distance passera par un tunnel chiffré entre votre box et nous, avec le logiciel libre WireGuard. Il ne sera ouvert que si vous demandez la maintenance : sans votre demande, nous n’aurons aucun accès à votre box.';
 
 /* ---------- Ouverture de Hako Pro ---------- */
 
 /**
- * Hako Pro ouvrira après le lancement de Hako Home (décision de l'équipe,
- * 13 novembre 2026). Là où Hako Pro est proposé (carte de l'accueil, page
- * Offres et son tableau comparatif, formulaire de commande), son nom porte
- * l'étiquette « Bientôt » (src/components/SoonBadge.astro, la même que celle
- * des tutoriels à venir), et sa carte ajoute la phrase ci-dessous. Rien
- * d'autre ne change : une commande de Hako Pro reste une demande, à laquelle
- * l'équipe répond.
+ * Hako Pro ouvrira après Hako Home (décision de l'équipe, 13 novembre 2026).
+ * La carte de Hako Pro (accueil et page Offres) affiche cette phrase.
  */
 export const proOpening = {
   /** L'offre qui ouvrira plus tard. */
   offer: 'pro',
-  /** Étiquette écrite à côté de son nom. */
-  label: 'Bientôt',
-  sentence: 'Hako Pro ouvrira après le lancement de Hako Home.',
-} as const satisfies { offer: OfferId; label: string; sentence: string };
+  sentence: 'Hako Pro ouvrira après Hako Home.',
+} as const satisfies { offer: OfferId; sentence: string };
 
 /* ---------- Logiciels de la box ---------- */
 
@@ -88,14 +98,15 @@ export const homePageLicense = 'GNU GPL v3 ou version ultérieure';
 /* ---------- Copie de secours ---------- */
 
 /**
- * Prévue pour une prochaine version, sans date annoncée (décision de
- * l'équipe) : jamais présentée comme disponible.
+ * La copie sur un disque USB existe dans « Gérer ma HAKO », mais elle n'a été
+ * essayée que dans une machine virtuelle et n'est pas dans HakOS 1.0.0 :
+ * jamais présentée comme prête.
  */
 export const backupCopy = {
   sentence: [
-    'Une copie de secours de vos données est prévue pour une prochaine version : elle ne fait pas partie de cette première version.',
+    'La copie de secours sur un disque USB ne fait pas partie de la première version.',
   ] satisfies FactText,
-  /** Conseil écrit juste après la phrase, là où l’on décide d’acheter. */
+  /** Conseil écrit juste après la phrase, là où l’on présente la box. */
   advice: 'En attendant, gardez une autre copie de vos photos les plus précieuses.',
 } as const;
 
@@ -120,32 +131,23 @@ export const moverOffers = {
 /* ---------- Paiement ---------- */
 
 /**
- * Le paiement en ligne n'existe pas encore : la box se paie en une seule
- * fois, par virement, avant l'installation (décision de l'équipe). Seul le
- * prix d'achat se paie en une fois : l'abonnement de Hako Pro se paie chaque
- * mois (proSubscriptionPayment, ci-dessous).
- * Pages Offres et Commander, et FAQ.
+ * Rien n'est en vente : l'inscription sur la liste d'attente ne coûte rien.
+ * La façon de payer sera décidée pour le lancement. Pages Offres et FAQ.
  */
-export const payment =
-  'Le paiement en ligne n’est pas encore possible : la box se règle en une seule fois, par virement bancaire, avant l’installation.';
-
-/**
- * L'abonnement de Hako Pro se paie lui aussi par virement, chaque mois, dès
- * l'installation (décisions de l'équipe). Pages Offres et FAQ.
- */
-export const proSubscriptionPayment =
-  'L’abonnement de Hako Pro se paie chaque mois, par virement, dès l’installation.';
+export const noPayment = 'Rien à payer pour l’instant : le paiement arrivera au lancement.';
 
 /* ---------- Garantie ---------- */
 
 /**
- * Garantie commerciale d'un an (confirmée par l'équipe). Elle s'ajoute à la
- * garantie légale de conformité, qu'elle ne remplace jamais : deux ans pour
- * les particuliers (Code de la consommation). Page Offres et FAQ.
+ * Garantie commerciale d'un an (confirmée par l'équipe), au futur tant que
+ * rien n'est vendu. Elle s'ajoutera à la garantie légale de conformité,
+ * qu'elle ne remplace jamais : deux ans pour les particuliers, réparation ou
+ * remplacement sans frais (Code de la consommation, articles L217-3 à
+ * L217-12). Page Offres et FAQ.
  */
 export const warranty = {
   sentence:
-    'La box est garantie un an par HAKO, en plus de la garantie légale de conformité (deux ans pour les particuliers).',
+    'La box sera garantie un an par HAKO, en plus de la garantie légale de conformité : pour les particuliers, si la box a un défaut, deux ans de réparation ou de remplacement sans frais.',
 } as const;
 
 /* ---------- Prix pas encore fixés (null dans src/data/tarifs.ts) ---------- */

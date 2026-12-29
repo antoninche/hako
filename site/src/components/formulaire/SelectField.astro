@@ -1,0 +1,48 @@
+---
+/**
+ * Liste de choix fermée (<select>), facultative ou non. La première ligne
+ * (« Ne pas répondre ») laisse le champ vide ; les autres viennent de la
+ * règle (src/lib/liste/regles.ts) et de leur texte (src/content/).
+ *
+ *   <SelectField name="foyer" id="foyer" copy={…} rule={…} labels={…} />
+ */
+import Field from './Field.astro';
+import { messageAttributes, type FieldCopy, type FormLabels } from './types.ts';
+
+interface Props {
+  name: string;
+  id: string;
+  copy: FieldCopy;
+  rule: { readonly required: boolean; readonly choices: readonly string[] };
+  labels: FormLabels;
+}
+
+const { name, id, copy, rule, labels } = Astro.props;
+const hintId = copy.hint ? `${id}-aide` : undefined;
+---
+
+<Field id={id} copy={copy} required={rule.required} labels={labels} width="full">
+  <select
+    class="field__control select"
+    id={id}
+    name={name}
+    required={rule.required}
+    aria-describedby={hintId}
+    data-field={name}
+    data-describedby={hintId ?? ''}
+    {...messageAttributes(copy.messages)}
+  >
+    <option value="">{labels.noChoice}</option>
+    {rule.choices.map((choice) => (
+      <option value={choice}>{copy.options?.[choice] ?? choice}</option>
+    ))}
+  </select>
+</Field>
+
+<style>
+  /* Flèche dessinée par le navigateur, sur toute la largeur du champ. */
+  .select {
+    max-inline-size: 24rem;
+    cursor: pointer;
+  }
+</style>

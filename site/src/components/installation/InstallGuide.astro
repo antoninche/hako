@@ -25,7 +25,7 @@
  */
 import GuideFinish from './GuideFinish.astro';
 import GuideStep from './GuideStep.astro';
-import Glyph from '../commande/Glyph.astro';
+import Glyph from '../Glyph.astro';
 import Icon from '../Icon.astro';
 import { installation, type Step } from '../../content/installation';
 import { fillTemplate, stepAnchor } from '../../lib/installation/guide-state.ts';
@@ -254,7 +254,7 @@ const total = steps.length;
 
   /* ---------- Sommaire ----------
    * Même dessin que les rubriques de la FAQ ; le numéro de chaque étape suit
-   * l'indicateur du formulaire de commande (en cours : cercle épais ;
+   * l'indicateur des écrans de la HAKO (en cours : cercle épais ;
    * validée par « C'est fait » : coche verte). */
   .toc__fold {
     border-block: var(--rule-width) solid var(--line);

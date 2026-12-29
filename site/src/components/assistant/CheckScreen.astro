@@ -13,7 +13,7 @@
  * Textes : src/content/assistant.ts, clé screens.check (et demo.check).
  */
 import DemoNote from './DemoNote.astro';
-import Glyph from '../commande/Glyph.astro';
+import Glyph from '../Glyph.astro';
 import GuideNote from '../installation/GuideNote.astro';
 import GuideText from '../installation/GuideText.astro';
 import Icon from '../Icon.astro';
@@ -169,7 +169,7 @@ const ofOwner = fillTemplate(elides(ownerName) ? common.of.vowel : common.of.con
     gap: var(--space-m);
   }
 
-  /* ---------- Le champ (comme le formulaire de commande) ---------- */
+  /* ---------- Le champ (comme ceux de la liste d'attente) ---------- */
   .check-field {
     display: grid;
     gap: var(--space-3xs);
@@ -315,7 +315,7 @@ const ofOwner = fillTemplate(elides(ownerName) ? common.of.vowel : common.of.con
   }
 
   /* « Revoir mes mots de passe » : un lien d'action, pas un second bouton
-     « Retour » (même dessin que « Modifier » du récapitulatif de commande). */
+     « Retour ». */
   .check-review__button {
     display: inline-flex;
     align-items: center;

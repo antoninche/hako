@@ -21,7 +21,7 @@
  * - Un texte est une liste de morceaux mis bout à bout : du texte, une
  *   information manquante (todo(…), écrite dans src/data/installation.ts)
  *   ou un lien { label, href }. C’est la forme de RichText
- *   (src/lib/commande/types.ts) : src/components/commande/RichText.astro
+ *   (src/lib/texte/types.ts) : src/components/texte/RichText.astro
  *   sait l’afficher.
  * - Les faits (adresse de la HAKO, adresses des applications, versions
  *   d’Android, de macOS et de Windows, informations à confirmer) sont dans
@@ -51,7 +51,7 @@ import {
   toConfirm,
 } from '../data/installation';
 import { routes } from '../data/navigation';
-import { emailLink } from '../lib/commande/inline';
+import { emailLink } from '../lib/texte/inline';
 import type { Maybe } from '../lib/todo';
 import type { Link } from './la-box';
 import { videosOnline } from './tutoriels';

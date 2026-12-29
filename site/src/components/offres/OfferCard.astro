@@ -1,22 +1,23 @@
 ---
 /**
  * Carte d'une offre (page Offres) : à qui elle s'adresse, son prix, ce qui
- * est compris, et le bouton vers le formulaire de commande avec l'offre
- * déjà choisie (/commander/?offre=home ou ?offre=pro). L'offre qui ouvrira
- * plus tard (Hako Pro, src/data/faits.ts) porte l'étiquette « Bientôt » à
- * côté de son nom, et sa phrase sous le résumé.
+ * est compris, et le bouton vers sa liste d'attente (/bientot/ ou
+ * /bientot/pro/). Rien n'est encore en vente : chaque offre porte
+ * l'étiquette « Bientôt » à côté de son nom. Hako Pro, qui ouvrira après
+ * Hako Home (src/data/faits.ts), ajoute sa phrase sous le résumé.
  *
  *   <OfferCard offer={pricing.offers.home} />
  */
 import Fact from '../Fact.astro';
 import SoonBadge from '../SoonBadge.astro';
-import Glyph from '../commande/Glyph.astro';
-import Price from '../commande/Price.astro';
-import RichText from '../commande/RichText.astro';
-import { offerCopy, offresPage, orderHref } from '../../content/offres.ts';
-import { missingPrice, proOpening } from '../../data/faits.ts';
+import Glyph from '../Glyph.astro';
+import Price from '../texte/Price.astro';
+import RichText from '../texte/RichText.astro';
+import { offerCopy, offresPage } from '../../content/offres.ts';
+import { launch, missingPrice, proOpening } from '../../data/faits.ts';
+import { waitlistFor } from '../../data/navigation.ts';
 import type { Offer } from '../../data/tarifs.ts';
-import { orMissing } from '../../lib/commande/inline.ts';
+import { orMissing } from '../../lib/texte/inline.ts';
 
 interface Props {
   offer: Offer;
@@ -26,17 +27,17 @@ const { offer } = Astro.props;
 const copy = offerCopy[offer.id];
 const titleId = `offre-${offer.id}`;
 const subscription = offer.subscription;
-const soon = offer.id === proOpening.offer;
+const later = offer.id === proOpening.offer;
 ---
 
 <article class="offer surface-creme" aria-labelledby={titleId}>
   <header class="offer__header">
     <p class="offer__audience">{offer.audience}</p>
     <h2 class="offer__name" id={titleId}>
-      <span>{offer.name}</span> {soon && <SoonBadge label={proOpening.label} />}
+      <span>{offer.name}</span> <SoonBadge label={launch.label} />
     </h2>
     <p class="offer__summary">{copy.summary}</p>
-    {soon && <p class="offer__soon">{proOpening.sentence}</p>}
+    {later && <p class="offer__soon">{proOpening.sentence}</p>}
   </header>
 
   <div class="offer__pricing">
@@ -65,6 +66,7 @@ const soon = offer.id === proOpening.offer;
       </p>
     )}
     <p class="offer__terms">{copy.payment}</p>
+    <p class="offer__terms">{offresPage.plannedPrice}</p>
   </div>
 
   <div class="offer__included">
@@ -87,7 +89,7 @@ const soon = offer.id === proOpening.offer;
         <RichText parts={copy.note} />
       </p>
     )}
-    <a class="btn btn--primary offer__cta" href={orderHref(offer.id)}>
+    <a class="btn btn--primary offer__cta" href={waitlistFor[offer.id]}>
       {copy.cta}
     </a>
   </footer>

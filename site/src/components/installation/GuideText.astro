@@ -1,7 +1,7 @@
 ---
 /**
  * Une phrase du guide (src/content/installation.ts), mise bout à bout comme
- * avec RichText (src/components/commande/RichText.astro) : texte, repère
+ * avec RichText (src/components/texte/RichText.astro) : texte, repère
  * jaune, liens. Un détail en plus : l'adresse de la HAKO (http://hako.local,
  * src/data/installation.ts) et, une fois connues, celles des applications
  * (src/data/assistant.ts), qu'il faut parfois recopier, s'écrivent en D-DIN et
@@ -11,11 +11,11 @@
  *
  *   <GuideText parts={sentence} />
  */
-import RichText from '../commande/RichText.astro';
+import RichText from '../texte/RichText.astro';
 import type { Sentence } from '../../content/installation';
 import { pending } from '../../data/assistant';
 import { boxAddress } from '../../data/installation';
-import { isLink } from '../../lib/commande/inline.ts';
+import { isLink } from '../../lib/texte/inline.ts';
 
 interface Props {
   parts: Sentence;

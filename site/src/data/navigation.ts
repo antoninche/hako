@@ -5,6 +5,7 @@
  * ligne dans la liste voulue : l'adresse (`href`) doit correspondre à une page
  * de src/pages/ et se terminer par « / ».
  */
+import type { OfferId } from './tarifs';
 
 export interface NavLink {
   /** Texte du lien, tel qu'il s'affiche. */
@@ -23,11 +24,18 @@ export const routes = {
   tutorials: '/tutoriels/',
   install: '/installer/',
   installDemo: '/installer/demonstration/',
-  order: '/commander/',
+  waitlist: '/bientot/',
+  waitlistPro: '/bientot/pro/',
   contact: '/contact/',
   legalNotice: '/mentions-legales/',
   privacy: '/confidentialite/',
 } as const;
+
+/** Liste d'attente de chaque offre : HAKO (Hako Home) et HAKO Pro. */
+export const waitlistFor = {
+  home: routes.waitlist,
+  pro: routes.waitlistPro,
+} as const satisfies Record<OfferId, string>;
 
 const offers: NavLink = { label: 'Offres', href: routes.offers };
 const box: NavLink = { label: 'Votre HAKO', href: routes.box };
@@ -37,15 +45,18 @@ const tutorials: NavLink = { label: 'Tutoriels', href: routes.tutorials };
 const install: NavLink = { label: 'Installer votre HAKO', href: routes.install };
 const contact: NavLink = { label: 'Contact', href: routes.contact };
 
-/** Bouton « Commander », toujours visible dans l'en-tête et dans le menu mobile. */
-export const orderLink: NavLink = { label: 'Commander', href: routes.order };
+/**
+ * Bouton « S'inscrire » (liste d'attente de HAKO), toujours visible dans
+ * l'en-tête et dans le menu mobile. Rien n'est encore en vente.
+ */
+export const waitlistLink: NavLink = { label: 'S’inscrire', href: routes.waitlist };
 
 /**
- * Menu de l'en-tête (ordre d'affichage). « Installer votre HAKO » y figure
- * pour la personne qui vient de recevoir sa box : elle cherche le guide en
- * haut de la page, pas dans le pied de page.
+ * Menu de l'en-tête (ordre d'affichage). Avant le lancement, « Installer
+ * votre HAKO » n'est que dans le pied de page : personne n'a encore reçu de
+ * box. Le remettre ici à l'ouverture des envois hors de notre zone.
  */
-export const mainNav: readonly NavLink[] = [offers, box, commitment, faq, install, contact];
+export const mainNav: readonly NavLink[] = [offers, box, commitment, faq, contact];
 
 /** Plan du site, dans le pied de page. */
 export const footerNav: readonly NavLink[] = [
@@ -55,7 +66,7 @@ export const footerNav: readonly NavLink[] = [
   faq,
   tutorials,
   install,
-  orderLink,
+  waitlistLink,
   contact,
 ];
 

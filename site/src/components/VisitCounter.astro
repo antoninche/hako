@@ -1,0 +1,12 @@
+---
+/**
+ * Compteur de visites (src/lib/vues.ts) : ajouté à chaque page par
+ * BaseLayout quand PUBLIC_COMPTEUR_VISITES vaut true.
+ */
+---
+
+<script>
+  import { countVisit } from '../lib/vues.ts';
+
+  countVisit(navigator, window.location.pathname);
+</script>

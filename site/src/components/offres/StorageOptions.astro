@@ -8,8 +8,8 @@
  * conteneur), sinon une ligne chacune : un prix encore à confirmer, plus long
  * qu'un montant, ne déborde jamais de sa carte.
  */
-import Price from '../commande/Price.astro';
-import RichText from '../commande/RichText.astro';
+import Price from '../texte/Price.astro';
+import RichText from '../texte/RichText.astro';
 import { offresPage } from '../../content/offres.ts';
 import { missingPrice } from '../../data/faits.ts';
 import { pricing } from '../../data/tarifs.ts';
@@ -106,7 +106,7 @@ const maxCapacity = Math.max(...pricing.storage.map((option) => capacityOf(optio
   }
 
   /* Les trois cartes ont le même contour : ce sont des informations, pas des
-     choix à cliquer (le choix se fait à la commande). « Compris » est le seul
+     choix à cliquer (le choix se fera à l’achat). « Compris » est le seul
      repère de la capacité comprise. */
   .storage__item {
     display: flex;

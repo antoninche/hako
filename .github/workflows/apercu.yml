@@ -3,13 +3,15 @@
 # construit puis publié. Il est servi dans le sous-dossier /hako/ : l'étape
 # « sous-dossier » réécrit les adresses (voir site/scripts/deploy/sous-dossier.mjs). Les actions sont fixées par leur
 # empreinte de commit, la version lisible est en commentaire.
+# La tâche « cloudflare », en bas, prépare la mise en ligne sur Cloudflare :
+# elle ne fait rien tant que ses secrets n'existent pas.
 name: Aperçu en ligne
 
 on:
   push:
     branches: [main]
     # Un envoi qui ne touche que HakOS (hakos/) ou la racine ne republie pas le site.
-    paths: ['site/**', '.github/workflows/apercu.yml']
+    paths: ["site/**", "service/**", ".github/workflows/apercu.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,11 +27,14 @@ jobs:
   construire:
     runs-on: ubuntu-latest
     env:
-      ASTRO_TELEMETRY_DISABLED: '1'
+      ASTRO_TELEMETRY_DISABLED: "1"
       SITE_URL: https://antoninche.github.io
       # Le site en ligne garde le texte provisoire des informations manquantes,
       # sans le surlignage jaune (src/components/Todo.astro).
-      PUBLIC_SHOW_TODOS: 'false'
+      PUBLIC_SHOW_TODOS: "false"
+      # Pas de service /api/ sur GitHub Pages : « écrivez-nous » à la place
+      # des formulaires de la liste d'attente, pour qu'aucune inscription ne se perde.
+      PUBLIC_LISTE_ATTENTE: "false"
     defaults:
       run:
         working-directory: site
@@ -57,3 +62,100 @@ jobs:
     steps:
       - id: publication
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Site et listes d'attente sur Cloudflare : un seul Worker sert site/dist et
+  # le service /api/ (voir service/README.md). Ne déploie rien tant que les
+  # secrets CLOUDFLARE_API_TOKEN et CLOUDFLARE_ACCOUNT_ID et la variable
+  # CLOUDFLARE_SITE_URL n'existent pas dans les réglages du dépôt. Ne touche
+  # jamais à la base : les migrations se lancent à la main
+  # (npm run migrations:en-ligne), après relecture.
+  #
+  # Deux tâches : la construction installe les dépendances et ne reçoit aucun
+  # secret ; le déploiement, sur une autre machine, reprend le site construit,
+  # installe wrangler sans lancer aucun script d'installation, et lui seul
+  # reçoit le jeton Cloudflare.
+  cloudflare-construire:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      deployer: ${{ steps.pret.outputs.deployer }}
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+      # Adresse publique du Worker, sans « / » final (https://….workers.dev).
+      SITE_URL: ${{ vars.CLOUDFLARE_SITE_URL }}
+      PUBLIC_SHOW_TODOS: "false"
+      # Le compteur de visites ne marche qu'avec le service : seulement ici.
+      PUBLIC_COMPTEUR_VISITES: "true"
+    steps:
+      # Seule étape qui voit les secrets, pour savoir s'ils existent : elle
+      # passe avant toute installation.
+      - id: pret
+        name: Secrets Cloudflare présents ?
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$SITE_URL" ]; then
+            echo "deployer=oui" >> "$GITHUB_OUTPUT"
+          else
+            echo "Secrets ou variable Cloudflare absents : rien n'est déployé."
+          fi
+      - if: steps.pret.outputs.deployer == 'oui'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.pret.outputs.deployer == 'oui'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: site/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            site/package-lock.json
+            service/package-lock.json
+      - if: steps.pret.outputs.deployer == 'oui'
+        working-directory: site
+        run: |
+          npm ci
+          npm run build
+          npm run check:dist
+      - if: steps.pret.outputs.deployer == 'oui'
+        working-directory: service
+        run: |
+          npm ci
+          npm run pages
+      - if: steps.pret.outputs.deployer == 'oui'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-cloudflare
+          path: |
+            site/dist
+            service/genere
+          retention-days: 1
+          if-no-files-found: error
+
+  cloudflare-deployer:
+    needs: cloudflare-construire
+    # Seul main est mis en ligne, même pour un lancement à la main.
+    if: needs.cloudflare-construire.outputs.deployer == 'oui' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: site/.nvmrc
+      # Remet site/dist et service/genere à leur place.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-cloudflare
+          path: .
+      - name: Installer wrangler, sans script d'installation
+        working-directory: service
+        run: npm ci --ignore-scripts
+      - name: Déployer le Worker
+        working-directory: service
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SITE_URL: ${{ vars.CLOUDFLARE_SITE_URL }}
+        run: npx --no-install wrangler deploy --var "SITE_URL:$SITE_URL"

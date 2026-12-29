@@ -1,7 +1,9 @@
 /**
- * Tarifs et options : la seule source des prix du site.
+ * Tarifs et options : la seule source des prix du site. Rien n'est encore en
+ * vente : ce sont les prix prévus au lancement (le site le dit, voir
+ * launch.plannedPrice dans src/data/faits.ts).
  *
- * La page Offres, le formulaire de commande et l'accueil lisent tous ce fichier.
+ * La page Offres, l'accueil et la FAQ lisent tous ce fichier.
  * Une valeur `null` veut dire « pas encore décidé » : le site affiche alors
  * automatiquement un repère jaune à la place, et `npm run todos` la recense
  * grâce au commentaire « // TODO: » écrit sur la même ligne.
@@ -41,8 +43,6 @@ export interface Offer {
   readonly subscription?: Subscription;
   /** Durée des mises à jour de sécurité du système incluses (offre sans abonnement). */
   readonly securityUpdates?: string | null;
-  /** Mise à jour des applications (offre sans abonnement), par exemple « par nos soins, à la demande ». */
-  readonly appUpdates?: string;
   /** Tarif d'une intervention de service après-vente, en euros. */
   readonly afterSalesRateEur?: number | null;
   /** Statut de TVA de ce tarif : « TTC », « HT »… ; null = à confirmer. */
@@ -75,7 +75,6 @@ export const pricing: Pricing = {
       priceEur: 750,
       taxStatus: 'TTC',
       securityUpdates: '5 ans, renouvelables',
-      appUpdates: 'par nos soins, à la demande',
       afterSalesRateEur: 100,
       afterSalesTaxStatus: 'TTC',
     },

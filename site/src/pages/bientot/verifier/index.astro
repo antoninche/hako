@@ -1,0 +1,12 @@
+---
+/**
+ * Après l'inscription, quand l'e-mail de confirmation part
+ * (CONFIRMATION = "oui" dans service/wrangler.toml) : « Vérifiez votre boîte ».
+ */
+import NoticePage from '../../../components/liste/NoticePage.astro';
+import { waitlistPages } from '../../../content/bientot.ts';
+
+const { checkInbox } = waitlistPages;
+---
+
+<NoticePage meta={checkInbox.meta} title={checkInbox.title} text={checkInbox.text} />

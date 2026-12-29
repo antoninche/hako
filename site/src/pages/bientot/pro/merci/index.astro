@@ -1,0 +1,12 @@
+---
+/**
+ * Après l'inscription à la liste HAKO Pro, quand aucun e-mail de confirmation
+ * ne part (CONFIRMATION = "non" dans service/wrangler.toml).
+ */
+import NoticePage from '../../../../components/liste/NoticePage.astro';
+import { waitlists } from '../../../../content/bientot.ts';
+
+const { thanks } = waitlists.pro;
+---
+
+<NoticePage meta={thanks.meta} title={thanks.title} text={thanks.text} />

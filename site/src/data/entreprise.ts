@@ -82,7 +82,8 @@ export const company: Company = withFrenchTypography<Company>({
   ],
 
   siteNotes: {
-    privacy: 'Ce site ne vous piste pas : zéro cookie, zéro traceur.',
+    privacy:
+      'Ce site ne vous piste pas : zéro cookie, zéro traceur, un simple compteur de visites fait par nous.',
     freeSoftware:
       'Site construit avec des logiciels libres, et libre lui aussi (GNU GPL v3 ou ultérieure).',
   },

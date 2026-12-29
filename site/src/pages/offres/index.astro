@@ -1,31 +1,48 @@
 ---
 /**
  * Page Offres (/offres/) : Hako Home et Hako Pro côte à côte, le stockage,
- * le tableau comparatif, ce qu'il faut savoir et le déroulé de la commande.
+ * le tableau comparatif, ce qu'il faut savoir et ce qui se passera après
+ * l'inscription sur la liste d'attente.
  * Les textes sont dans src/content/offres.ts, les prix dans src/data/tarifs.ts.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import PageIntro from '../../components/PageIntro.astro';
+import SoonBadge from '../../components/SoonBadge.astro';
 import ComparisonTable from '../../components/offres/ComparisonTable.astro';
 import GoodToKnow from '../../components/offres/GoodToKnow.astro';
 import OfferCard from '../../components/offres/OfferCard.astro';
 import OrderingSteps from '../../components/offres/OrderingSteps.astro';
 import StorageOptions from '../../components/offres/StorageOptions.astro';
 import { offresPage } from '../../content/offres.ts';
+import { launch } from '../../data/faits.ts';
 import { pricing } from '../../data/tarifs.ts';
 
-const { meta, intro } = offresPage;
+const { meta, intro, notice } = offresPage;
 ---
 
 <BaseLayout title={meta.title} description={meta.description}>
-  <PageIntro title={intro.title} kicker={intro.kicker}>
-    <p class="lead text-muted">{intro.lead}</p>
-  </PageIntro>
+  <section class="offers surface-sable" aria-labelledby="offres-titre">
+    <div class="container offers__inner">
+      <header class="offers__head">
+        <p class="kicker">{intro.kicker}</p>
+        <h1 id="offres-titre" class="offers__title">
+          {intro.title}
+        </h1>
+      </header>
 
-  <section class="offers surface-sable" aria-label={offresPage.offersLabel}>
-    <div class="container offers__grid">
-      <OfferCard offer={pricing.offers.home} />
-      <OfferCard offer={pricing.offers.pro} />
+      <div class="offers__notice surface-creme" role="note">
+        <SoonBadge label={launch.label} />
+        <p class="offers__notice-text">
+          <strong>{notice.title}</strong> {notice.text}
+        </p>
+        <a class="btn btn--primary btn--compact offers__notice-cta" href={notice.cta.href}>
+          {notice.cta.label}
+        </a>
+      </div>
+
+      <div class="offers__grid" aria-label={offresPage.offersLabel} role="group">
+        <OfferCard offer={pricing.offers.home} />
+        <OfferCard offer={pricing.offers.pro} />
+      </div>
     </div>
   </section>
 
@@ -37,7 +54,42 @@ const { meta, intro } = offresPage;
 
 <style>
   .offers {
-    padding-block: var(--space-2xl);
+    padding-block: var(--space-l) var(--space-2xl);
+  }
+
+  .offers__inner {
+    display: grid;
+    gap: var(--space-l);
+  }
+
+  .offers__head {
+    display: grid;
+    gap: var(--space-2xs);
+  }
+
+  .offers__title {
+    margin: 0;
+  }
+
+  /* Bandeau « pas encore en vente » : une ligne sur grand écran, empilé sur
+     petit écran. Le bouton reste visible sans faire défiler. */
+  .offers__notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-s) var(--space-m);
+    padding: var(--space-s) var(--space-m);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+  }
+
+  .offers__notice-text {
+    flex: 1 1 20rem;
+    margin: 0;
+  }
+
+  .offers__notice-cta {
+    flex: 0 0 auto;
   }
 
   .offers__grid {
@@ -52,10 +104,6 @@ const { meta, intro } = offresPage;
   }
 
   @media (min-width: 52rem) {
-    .offers {
-      padding-block: var(--space-section);
-    }
-
     .offers__grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-items: stretch;

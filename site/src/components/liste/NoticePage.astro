@@ -1,0 +1,62 @@
+---
+/**
+ * Page courte qui suit l'inscription (merci, « Vérifiez votre boîte ») : un
+ * titre, quelques phrases, puis des liens pour revenir au site. Jamais
+ * indexée, hors du plan du site. Les textes sont dans src/content/bientot.ts.
+ *
+ *   <NoticePage meta={…} title="…" text={[…]} />
+ */
+import PageIntro from '../PageIntro.astro';
+import RichText from '../texte/RichText.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { waitlistPages } from '../../content/bientot.ts';
+import type { RichText as RichTextValue } from '../../lib/texte/types.ts';
+
+interface Props {
+  meta: { readonly title: string; readonly description: string };
+  title: string;
+  /** Un paragraphe par élément. */
+  text: readonly string[] | RichTextValue;
+}
+
+const { meta, title, text } = Astro.props;
+---
+
+<BaseLayout title={meta.title} description={meta.description} noindex>
+  <PageIntro title={title} width="narrow">
+    {text.map((paragraph) => (
+      <p class="lead">
+        <RichText parts={[paragraph]} />
+      </p>
+    ))}
+    <p>
+      <RichText parts={waitlistPages.contact} />
+    </p>
+  </PageIntro>
+  <div class="container-narrow notice-page">
+    <ul class="notice-page__links">
+      {waitlistPages.backLinks.map((link) => (
+        <li>
+          <a class="btn btn--secondary" href={link.href}>
+            {link.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</BaseLayout>
+
+<style>
+  .notice-page {
+    padding-block-end: var(--space-section);
+  }
+
+  .notice-page__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-s);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+</style>

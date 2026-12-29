@@ -3,7 +3,7 @@
  * Écran « Votre HAKO crée vos comptes » : l'avancement, ligne par ligne
  * (comptes des photos, puis des fichiers, puis derniers réglages), chaque
  * ligne marquée « À venir », « En cours… » ou « Terminé ». Même dessin que
- * l'indicateur d'étapes du formulaire de commande : cercle fin à venir,
+ * l'indicateur des écrans (StepsIndicator.astro) : cercle fin à venir,
  * cercle épais en cours, coche verte une fois fait.
  *
  * Le script (assistant-ui.ts) suit l'avancement que la HAKO donne, et
@@ -15,7 +15,7 @@
  * l'appareil demande moins d'animations.
  * Textes : src/content/assistant.ts, clé screens.accounts (et demo.accounts).
  */
-import Glyph from '../commande/Glyph.astro';
+import Glyph from '../Glyph.astro';
 import GuideNote from '../installation/GuideNote.astro';
 import Screen from './Screen.astro';
 import ScreenWhy from './ScreenWhy.astro';
@@ -155,7 +155,7 @@ const { accounts } = assistant.screens;
     }
   }
 
-  /* Fait : la coche verte, comme une étape faite de la commande. */
+  /* Fait : la coche verte, comme un écran fait (StepsIndicator.astro). */
   .task[data-state='done'] .task__number {
     display: none;
   }

@@ -1,7 +1,7 @@
 ---
 /**
- * Une image du prototype, posée sur un panneau couleur « pierre » (le fond de
- * studio des images de synthèse), avec sa légende dessous.
+ * Une image de la box, posée sur un panneau crème (le fond des images de
+ * synthèse, celui du site), avec sa légende dessous.
  *
  *   <PrototypeFigure view={prototypeViews.dessus} sizes="(min-width: 40rem) 50vw, 100vw" />
  *   <PrototypeFigure view={…} sizes="…" priority float alt={…} caption={…} class="hero-visual" />
@@ -17,8 +17,7 @@
  * - Le panneau a les proportions de l'image. Avec `float`, le composant
  *   parent peut le rendre plus haut avec la variable CSS
  *   --prototype-panel-ratio (1 pour un carré) : l'image reste entière, au
- *   milieu, et ses bords haut et bas se fondent dans le panneau, sans raccord
- *   visible. Réservé aux vues dont le haut et le bas ne montrent que le fond
+ *   milieu ; le fond crème est déjà dans les fichiers PNG. Réservé aux vues dont le haut et le bas ne montrent que le fond
  *   (backdropAtTopAndBottom dans src/content/prototype.ts).
  * - `caption` remplace la légende de la vue (sans le nom de la vue) ; si
  *   elle ne décrit plus l'image, passez aussi un `alt` complet.
@@ -77,7 +76,7 @@ const text = caption ?? view.caption;
 ---
 
 <figure class:list={['prototype-figure', { 'prototype-figure--float': float }, className]}>
-  <div class="prototype-figure__panel surface-pierre">
+  <div class="prototype-figure__panel surface-creme">
     <Picture
       src={view.image}
       alt={alt}
@@ -118,9 +117,8 @@ const text = caption ?? view.caption;
     margin: 0;
   }
 
-  /* Le panneau prend la surface « pierre » (classe .surface-pierre de
-     tokens.css) : le fond de studio des images, qui a exactement cette
-     couleur, avec ses rôles de texte. */
+  /* Le panneau prend la surface crème (classe .surface-creme de tokens.css) :
+     le fond des images, qui a exactement cette couleur. */
   .prototype-figure__panel {
     display: grid;
     align-items: center;
@@ -128,6 +126,8 @@ const text = caption ?? view.caption;
     border-radius: var(--radius);
   }
 
+  /* Les bords des images se fondent déjà dans le crème (recadrage et fondu
+     faits une fois pour toutes sur les fichiers PNG) : aucun raccord ne se voit. */
   .prototype-figure__image {
     inline-size: 100%;
     block-size: auto;
@@ -135,14 +135,6 @@ const text = caption ?? view.caption;
 
   .prototype-figure--float .prototype-figure__panel {
     aspect-ratio: var(--prototype-panel-ratio, auto);
-  }
-
-  /* Les 6 % du haut et du bas de l'image (du fond seulement : la box et son
-     ombre commencent plus loin) se fondent dans le panneau. Les formats
-     compressés peuvent décaler la couleur du fond d'un cheveu : ainsi, aucun
-     raccord ne se voit. */
-  .prototype-figure--float .prototype-figure__image {
-    mask-image: linear-gradient(to bottom, transparent, black 6%, black 94%, transparent);
   }
 
   .prototype-figure__caption {

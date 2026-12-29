@@ -18,10 +18,10 @@
  * porte l'étiquette « Bientôt » à côté du nom.
  */
 import SoonBadge from '../SoonBadge.astro';
-import Glyph from '../commande/Glyph.astro';
-import RichText from '../commande/RichText.astro';
+import Glyph from '../Glyph.astro';
+import RichText from '../texte/RichText.astro';
 import { offresPage, type ComparisonCell } from '../../content/offres.ts';
-import { proOpening } from '../../data/faits.ts';
+import { launch } from '../../data/faits.ts';
 import { pricing } from '../../data/tarifs.ts';
 
 const copy = offresPage.comparison;
@@ -43,8 +43,7 @@ const cellOf = (row: (typeof copy.rows)[number], id: 'home' | 'pro'): Comparison
           </th>
           {offers.map((offer) => (
             <th scope="col" class="compare__offer">
-              <span>{offer.name}</span>{' '}
-              {offer.id === proOpening.offer && <SoonBadge label={proOpening.label} />}
+              <span>{offer.name}</span> <SoonBadge label={launch.label} />
             </th>
           ))}
         </tr>

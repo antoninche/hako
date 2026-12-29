@@ -1,9 +1,8 @@
 ---
 /**
- * Moyens de nous joindre : l'e-mail, et un renvoi vers le formulaire de
- * commande. Il n'y a pas de formulaire de contact : pour une commande, la
- * page Commander en tient lieu. Pas de téléphone : les fondateurs ont choisi
- * de ne pas l'afficher.
+ * Moyens de nous joindre : l'e-mail, et un renvoi vers la liste d'attente.
+ * Il n'y a pas de formulaire de contact. Pas de téléphone : les fondateurs
+ * ont choisi de ne pas l'afficher.
  *
  * Textes : src/content/contact.ts. Coordonnées : src/data/entreprise.ts.
  * Tant que l'adresse manque, le texte provisoire s'affiche surligné, sans
@@ -33,10 +32,10 @@ const { email } = company;
     <span class="method__badge">
       <Icon name="box" />
     </span>
-    <h3 class="kicker method__title">{reach.order.title}</h3>
-    <p class="method__text">{reach.order.text}</p>
-    <a class="btn btn--primary method__button" href={reach.order.link.href}>
-      <span>{reach.order.link.label}</span>
+    <h3 class="kicker method__title">{reach.waitlist.title}</h3>
+    <p class="method__text">{reach.waitlist.text}</p>
+    <a class="btn btn--primary method__button" href={reach.waitlist.link.href}>
+      <span>{reach.waitlist.link.label}</span>
       <Icon name="arrow-right" />
     </a>
   </li>

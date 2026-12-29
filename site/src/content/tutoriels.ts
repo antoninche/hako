@@ -106,7 +106,7 @@ const items = [
   {
     slug: 'verifier-sauvegarde',
     title: 'Vérifier sa copie de secours',
-    // La copie de secours n'existe pas encore : même phrase que sur les autres pages (src/data/faits.ts).
+    // La copie de secours n'est pas encore prête : même phrase que sur les autres pages (src/data/faits.ts).
     text: [[...backupCopy.sentence, ' Ce tutoriel arrivera avec elle.']],
     soon: true,
   },

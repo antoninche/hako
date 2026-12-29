@@ -1,5 +1,6 @@
 /**
- * Textes de la page Offres (/offres/), repris en partie par la page Commander.
+ * Textes de la page Offres (/offres/). Rien n'est encore en vente : les prix
+ * sont ceux prévus au lancement, et les boutons mènent aux listes d'attente.
  *
  * Les prix ne s'écrivent jamais ici : ils viennent de src/data/tarifs.ts, le
  * seul fichier des tarifs. Une information manquante s'écrit
@@ -15,26 +16,23 @@
 import { company } from '../data/entreprise.ts';
 import {
   backupCopy,
+  launch,
   missingPrice,
   moverOffers,
-  payment,
+  noPayment,
   proMaintenance,
-  proSubscriptionPayment,
   remoteAccess,
   warranty,
 } from '../data/faits.ts';
 import { routes } from '../data/navigation.ts';
 import { pricing, type OfferId } from '../data/tarifs.ts';
-import { orMissing, price } from '../lib/commande/inline.ts';
-import { findStorage } from '../lib/commande/pricing.ts';
-import type { LinkValue, RichText } from '../lib/commande/types.ts';
-import { formatEur, formatList } from '../lib/format.ts';
+import { orMissing, price } from '../lib/texte/inline.ts';
+import { findStorage } from '../lib/tarifs/pricing.ts';
+import type { LinkValue, RichText } from '../lib/texte/types.ts';
+import { formatList } from '../lib/format.ts';
 
 const home = pricing.offers.home;
 
-/** Montant et statut de TVA, par exemple « 750 € TTC » (statut omis s'il manque). */
-const withTax = (amountEur: number, tax: string | null | undefined): string =>
-  [formatEur(amountEur), tax].filter(Boolean).join('\u00a0');
 const pro = pricing.offers.pro;
 const includedStorage = findStorage(pricing, pricing.includedStorage);
 const extraStorage = pricing.storage.filter((option) => option.id !== pricing.includedStorage);
@@ -65,7 +63,7 @@ export interface OfferCopy {
   readonly included: readonly RichText[];
   /** Phrase sous la liste (facultative). */
   readonly note?: RichText;
-  /** Texte du bouton vers le formulaire de commande. */
+  /** Texte du bouton vers la liste d'attente de l'offre. */
   readonly cta: string;
 }
 
@@ -81,17 +79,16 @@ export const offerCopy: Readonly<Record<OfferId, OfferCopy>> = {
       [
         'Les mises à jour de sécurité du système pendant ',
         orMissing(home.securityUpdates, missingPrice.securityUpdates(home)),
-        `\u00a0; la mise à jour des applications ${home.appUpdates ?? ''}`,
       ],
     ],
     note: [
-      'Hors garantie, le service après-vente est facturé ',
+      'Hors garantie, le service après-vente sera facturé ',
       price(home.afterSalesRateEur ?? null, missingPrice.afterSalesRate(home)),
       '\u00a0',
       orMissing(home.afterSalesTaxStatus, missingPrice.afterSalesTax(home)),
       ' par intervention.',
     ],
-    cta: 'Commander Hako Home',
+    cta: 'Rejoindre la liste Hako Home',
   },
   pro: {
     summary:
@@ -113,13 +110,13 @@ export const offerCopy: Readonly<Record<OfferId, OfferCopy>> = {
       ['Les mises à jour et la maintenance, gérées par nous'],
     ],
     note: [
-      'Hors garantie, le service après-vente est facturé ',
+      'Hors garantie, le service après-vente sera facturé ',
       price(pro.afterSalesRateEur ?? null, missingPrice.afterSalesRate(pro)),
       '\u00a0',
       orMissing(pro.afterSalesTaxStatus, missingPrice.afterSalesTax(pro)),
       ' par intervention.',
     ],
-    cta: 'Commander Hako Pro',
+    cta: 'Rejoindre la liste Hako Pro',
   },
 };
 
@@ -138,16 +135,24 @@ export const offresPage = {
   meta: {
     title: 'Nos offres : Hako Home et Hako Pro',
     description:
-      'Hako Home pour les familles, sans abonnement. Hako Pro pour les petites entreprises, avec un abonnement d’assistance. Prix, contenu et options de stockage.',
+      'Hako Home pour la famille, sans abonnement ; Hako Pro pour les petites entreprises. Prix prévus, contenu, stockage : inscrivez-vous pour être prévenu.',
   },
   intro: {
     kicker: 'Nos offres',
     title: 'Pour la famille ou pour l’entreprise',
-    lead: `${home.name}\u00a0: ${withTax(home.priceEur, home.taxStatus)}, une fois, sans abonnement. ${pro.name}\u00a0: ${withTax(pro.priceEur, pro.taxStatus)}, puis ${withTax(subscription?.monthlyEur ?? 0, subscription?.taxStatus)} par mois pour l’assistance, les mises à jour et la maintenance. ${pro.name} ajoute des outils pour travailler en équipe. Dans notre zone d’intervention, les deux comprennent l’installation chez vous et une formation sur place.`,
   },
+  /** Bandeau au-dessus des deux offres : rien n'est en vente, la liste d'attente est ouverte. */
+  notice: {
+    title: 'Pas encore en vente.',
+    text: 'Inscrivez-vous sur la liste d’attente\u00a0: les inscrits seront prévenus en premier, sans engagement et sans rien payer.',
+    cta: { label: 'Rejoindre la liste', href: routes.waitlist },
+  },
+  /** Sous les deux offres. */
   offersLabel: 'Les deux offres',
   includedTitle: 'Ce qui est compris',
-  priceLabel: 'Prix',
+  priceLabel: 'Prix prévu',
+  /** Sous le prix de chaque carte. */
+  plannedPrice: launch.plannedPrice,
   monthlyPrefix: 'puis ',
   commitmentLabel: 'Engagement : ',
 
@@ -158,7 +163,7 @@ export const offresPage = {
       includedStorage.label,
       ' de stockage. Un téraoctet (To) vaut 1 000 gigaoctets (Go), l’unité qu’affiche votre téléphone pour sa mémoire.',
     ] satisfies RichText,
-    more: 'Vous avez beaucoup de photos et de vidéos ? Vous pouvez choisir plus grand à la commande, pour Hako Home comme pour Hako Pro.',
+    more: 'Vous avez beaucoup de photos et de vidéos ? Vous pourrez choisir plus grand à l’achat, pour Hako Home comme pour Hako Pro.',
     listLabel: 'Capacités proposées',
     included: 'Compris',
   },
@@ -171,7 +176,7 @@ export const offresPage = {
     no: 'Non',
     rows: [
       {
-        label: 'Prix d’achat',
+        label: 'Prix d’achat prévu',
         home: [
           price(home.priceEur, missingPrice.offerPrice(home)),
           '\u00a0',
@@ -226,7 +231,6 @@ export const offresPage = {
         home: [
           'Sécurité du système pendant ',
           orMissing(home.securityUpdates, missingPrice.securityUpdates(home)),
-          `\u00a0; applications ${home.appUpdates ?? ''}`,
         ],
         pro: ['Comprises, gérées par nous'],
       },
@@ -258,7 +262,7 @@ export const offresPage = {
   },
 
   goodToKnow: {
-    title: 'Bon à savoir avant de commander',
+    title: 'Bon à savoir',
     items: [
       {
         title: 'Depuis l’extérieur de la maison',
@@ -283,7 +287,7 @@ export const offresPage = {
       },
       {
         title: 'Le paiement',
-        text: [payment, ' ', proSubscriptionPayment],
+        text: [noPayment],
       },
       {
         title: 'La garantie',
@@ -293,31 +297,28 @@ export const offresPage = {
   },
 
   ordering: {
-    title: 'Comment se passe la commande',
+    title: 'Comment ça se passera',
     steps: [
       {
-        title: 'Vous choisissez',
+        title: 'Vous vous inscrivez',
         text: [
-          'Choisissez votre offre et votre stockage, puis laissez-nous vos coordonnées. Vous ne payez rien à cette étape.',
+          'Laissez vos coordonnées sur la liste d’attente de Hako Home ou de Hako Pro. C’est gratuit, et cela ne vous engage à rien.',
         ],
       },
       {
-        title: 'Nous vous appelons',
+        title: 'Nous vous écrivons au lancement',
         text: [
-          'Nous vous appelons pour confirmer votre commande et fixer le rendez-vous d’installation.',
+          'Quand la box sera prête, nous préviendrons d’abord les inscrits, dans l’ordre des inscriptions.',
         ],
       },
       {
         title: 'Nous installons',
-        text: ['Nous installons la box chez vous, puis nous vous montrons comment vous en servir.'],
+        text: [
+          'Si vous choisissez de l’acheter, nous installerons la box chez vous, dans notre zone, puis nous vous montrerons comment vous en servir.',
+        ],
       },
     ] satisfies readonly { title: string; text: RichText }[],
-    cta: { label: 'Commander', href: routes.order } satisfies LinkValue,
+    cta: { label: 'S’inscrire sur la liste', href: routes.waitlist } satisfies LinkValue,
     secondary: { label: 'Nous poser une question', href: routes.contact } satisfies LinkValue,
   },
 } as const;
-
-/** Adresse du formulaire de commande, avec l'offre déjà choisie. */
-export function orderHref(offerId: OfferId): string {
-  return `${routes.order}?offre=${offerId}`;
-}

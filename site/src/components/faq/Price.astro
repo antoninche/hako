@@ -9,17 +9,17 @@
  *   <Price of="after-sales" />   tarif d'une intervention après-vente (Hako Home)
  *   <Price of="after-sales-pro" />   tarif d'une intervention après-vente (Hako Pro)
  *
- * Le prix s'écrit avec le même composant que sur les pages Offres et
- * Commander (src/components/commande/Price.astro), donc au même format.
+ * Le prix s'écrit avec le même composant que sur la page Offres
+ * (src/components/texte/Price.astro), donc au même format.
  * Une valeur encore inconnue (null dans tarifs.ts) s'affiche en repère
  * jaune, avec le même texte que partout (missingPrice, src/data/faits.ts) ;
  * elle est déjà recensée dans TODO.md grâce au commentaire « // TODO: » de
  * tarifs.ts.
  */
-import Price from '../commande/Price.astro';
+import Price from '../texte/Price.astro';
 import { missingPrice } from '../../data/faits';
 import { pricing } from '../../data/tarifs';
-import { orMissing } from '../../lib/commande/inline';
+import { orMissing } from '../../lib/texte/inline';
 import type { Maybe, TodoValue } from '../../lib/todo';
 
 export type PriceId = 'home' | 'pro' | 'pro-monthly' | 'after-sales' | 'after-sales-pro';

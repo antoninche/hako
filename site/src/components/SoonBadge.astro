@@ -2,13 +2,13 @@
 /**
  * Étiquette « Bientôt », écrite à côté d'un nom : un tutoriel pas encore prêt
  * (tutoriels/TutorialCard.astro), et Hako Pro, qui ouvrira après Hako Home
- * (cartes des offres, tableau comparatif, formulaire de commande).
+ * (cartes des offres, tableau comparatif, pages des listes d’attente).
  *
  * Les parenthèses, invisibles à l'écran, font lire « Hako Pro (Bientôt) » aux
  * lecteurs d'écran, jamais « Hako ProBientôt ». Laissez une espace entre le
  * nom et l'étiquette :
  *
- *   <span>{offer.name}</span>{' '}<SoonBadge label={proOpening.label} />
+ *   <span>{offer.name}</span>{' '}<SoonBadge label={launch.label} />
  *
  * Le texte vient des fichiers de contenu (src/content/tutoriels.ts,
  * src/data/faits.ts).

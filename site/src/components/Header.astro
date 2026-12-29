@@ -2,8 +2,8 @@
 /**
  * En-tête du site, collant en haut de l'écran.
  *
- * - Écran large (64rem et plus) : logo, menu principal, bouton « Commander ».
- * - Écran étroit : logo, « Commander » (toujours visible) et bouton « Menu »
+ * - Écran large (64rem et plus) : logo, menu principal, bouton « S’inscrire ».
+ * - Écran étroit : logo, « S’inscrire » (toujours visible) et bouton « Menu »
  *   qui déplie un panneau sous la barre (voir header-menu.ts).
  * Les liens viennent de src/data/navigation.ts. Le lien de la page en cours
  * porte aria-current="page" ; celui de la rubrique d'une page rangée dessous
@@ -12,7 +12,7 @@
  */
 import Icon from './Icon.astro';
 import Logo from './Logo.astro';
-import { isCurrentPage, isInSection, mainNav, orderLink, routes } from '../data/navigation';
+import { isCurrentPage, isInSection, mainNav, waitlistLink, routes } from '../data/navigation';
 
 const pathname = Astro.url.pathname;
 const current = (href: string) =>
@@ -40,11 +40,11 @@ const current = (href: string) =>
     <div class="site-header__actions">
       <a
         class="btn btn--primary btn--compact site-header__cta"
-        href={orderLink.href}
-        data-cta="commander"
-        aria-current={current(orderLink.href)}
+        href={waitlistLink.href}
+        data-cta="inscription"
+        aria-current={current(waitlistLink.href)}
       >
-        {orderLink.label}
+        {waitlistLink.label}
       </a>
       <button
         type="button"
@@ -79,11 +79,11 @@ const current = (href: string) =>
       </nav>
       <a
         class="btn btn--primary menu-panel__cta"
-        href={orderLink.href}
-        data-cta="commander"
-        aria-current={current(orderLink.href)}
+        href={waitlistLink.href}
+        data-cta="inscription"
+        aria-current={current(waitlistLink.href)}
       >
-        {orderLink.label}
+        {waitlistLink.label}
       </a>
     </div>
   </div>
@@ -113,7 +113,7 @@ const current = (href: string) =>
      scène 3D collante de l'accueil se place juste dessous, et
      scroll-padding-top (global.css) arrête les ancres sous lui. Vérifié de
      320 à 1440 px par tests/scene-3d.spec.ts. Si le texte est très agrandi
-     (réglage de taille de police du navigateur), « Commander » et « Menu »
+     (réglage de taille de police du navigateur), « S’inscrire » et « Menu »
      passent sous le logo au lieu de déborder de l'écran : l'en-tête est
      alors plus haut. */
   .site-header__bar {
@@ -184,7 +184,7 @@ const current = (href: string) =>
     text-decoration-thickness: 2px;
   }
 
-  /* ---------- Commander et bouton Menu ---------- */
+  /* ---------- S’inscrire et bouton Menu ---------- */
 
   .site-header__actions {
     display: flex;
@@ -301,9 +301,9 @@ const current = (href: string) =>
     }
   }
 
-  /* De 64 à 73rem, les six liens du menu et « Commander » ne tiennent sur une
+  /* De 64 à 73rem, les six liens du menu et « S’inscrire » ne tiennent sur une
      ligne qu'en se serrant : l'écart visible entre deux liens passe de 32 à
-     20 px (12 px ici + 4 px de marge intérieure de chaque côté), « Commander »
+     20 px (12 px ici + 4 px de marge intérieure de chaque côté), « S’inscrire »
      se rapproche du menu, et le logo passe de 36 à 32 px de haut. Chaque lien
      garde sa cible de 44 px. Il reste au moins 32 px libres entre le logo et
      le menu, à toutes les largeurs : assez pour une barre de défilement

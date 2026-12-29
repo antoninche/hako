@@ -8,7 +8,6 @@
 import Illustration from '../../components/Illustration.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import Section from '../../components/Section.astro';
-import Todo from '../../components/Todo.astro';
 import PartList from '../../components/la-box/PartList.astro';
 import SoftwareCard from '../../components/la-box/SoftwareCard.astro';
 import PrototypeGallery from '../../components/prototype/PrototypeGallery.astro';
@@ -18,7 +17,6 @@ import TextLink from '../../components/texte/TextLink.astro';
 import { laBox } from '../../content/la-box';
 import { prototype } from '../../content/prototype';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { isTodo } from '../../lib/todo';
 
 const { meta, intro, hardware, software, openSource, limits, next } = laBox;
 const { recipe } = openSource;
@@ -125,21 +123,6 @@ const { recipe } = openSource;
     <div class="recipe surface-sable">
       <h3 class="recipe__title">{recipe.title}</h3>
       <Prose paragraphs={[recipe.text]} />
-      <div class="recipe__links">
-        <p class="recipe__link">
-          {isTodo(recipe.link) ? (
-            <>
-              {recipe.linkLabel}&nbsp;:{' '}
-              <Todo what={recipe.link.todo}>{recipe.link.placeholder}</Todo>
-            </>
-          ) : (
-            <TextLink link={{ label: recipe.linkLabel, href: recipe.link }} />
-          )}
-        </p>
-        <p class="recipe__link">
-          <TextLink link={recipe.download} />
-        </p>
-      </div>
     </div>
   </Section>
 
@@ -390,19 +373,6 @@ const { recipe } = openSource;
     font-size: var(--step-1);
     font-weight: 500;
     line-height: var(--leading-snug);
-  }
-
-  .recipe__links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-l);
-  }
-
-  .recipe__link {
-    margin: 0;
-    font-family: var(--font-ui);
-    font-weight: 700;
-    letter-spacing: var(--tracking-ui);
   }
 
   @media (min-width: 48rem) {

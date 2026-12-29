@@ -1,0 +1,64 @@
+---
+/**
+ * Champ de texte : intitulé, aide, message d'erreur et champ, reliés pour les
+ * lecteurs d'écran. Le texte vient de src/content/, la règle (obligatoire,
+ * longueur maximale) de src/lib/liste/regles.ts.
+ *
+ *   <TextField name="email" id="email" copy={…} rule={…} labels={…}
+ *     type="email" autocomplete="email" inputmode="email" />
+ */
+import Field from './Field.astro';
+import { messageAttributes, type FieldCopy, type FormLabels } from './types.ts';
+
+interface Props {
+  name: string;
+  id: string;
+  copy: FieldCopy;
+  rule: { readonly required: boolean; readonly maxLength: number };
+  labels: FormLabels;
+  autocomplete?: string;
+  type?: 'text' | 'email' | 'tel';
+  inputmode?: 'text' | 'numeric' | 'tel' | 'email';
+  /** Largeur : « short » pour un code postal ou un nombre. */
+  width?: 'full' | 'short';
+  spellcheck?: boolean;
+  /** id d'une note à lire avec le champ quand elle est visible (par exemple « hors zone »). */
+  note?: string;
+}
+
+const {
+  name,
+  id,
+  copy,
+  rule,
+  labels,
+  autocomplete = 'off',
+  type = 'text',
+  inputmode,
+  width = 'full',
+  spellcheck,
+  note,
+} = Astro.props;
+
+const hintId = copy.hint ? `${id}-aide` : undefined;
+---
+
+<Field id={id} copy={copy} required={rule.required} labels={labels} width={width}>
+  <input
+    class="field__control"
+    type={type}
+    id={id}
+    name={name}
+    autocomplete={autocomplete}
+    required={rule.required}
+    maxlength={rule.maxLength}
+    aria-describedby={hintId}
+    data-field={name}
+    data-describedby={hintId ?? ''}
+    data-note={note}
+    {...messageAttributes(copy.messages)}
+    data-msg-too-long={labels.tooLong.replace('{max}', String(rule.maxLength))}
+    {...(inputmode ? { inputmode } : {})}
+    {...(spellcheck === undefined ? {} : { spellcheck })}
+  />
+</Field>

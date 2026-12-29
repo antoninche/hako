@@ -18,7 +18,7 @@
   --terre: #9a4e2b; /* liens, accents, survol des boutons */
   --caramel: #b9773f; /* illustrations et décor uniquement : jamais du texte */
   --olive: #5e6b45; /* pastilles de confiance, états de réussite */
-  --pierre: #bab1a7; /* fond « studio » des images du prototype et de la scène 3D */
+  --pierre: #bab1a7; /* fond de la scène 3D de l’accueil */
   --perle: #e3d9c6; /* coque de la box (RAL 1013, blanc perlé), dessins et 3D : jamais du texte */
   --todo: #ffe066; /* surlignage des informations manquantes uniquement */
 
@@ -139,7 +139,7 @@
   --focus: var(--terre);
 }
 
-/* Pierre : le fond des images du prototype. Seul le chocolat y est assez
+/* Pierre : le fond de la scène 3D (les images de la box sont sur le crème). Seul le chocolat y est assez
    contrasté pour du texte (6,1:1) ; noyer, terre et olive n'y vont jamais. */
 .surface-pierre {
   --surface: var(--pierre);

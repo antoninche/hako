@@ -1,0 +1,209 @@
+---
+/**
+ * Page d'une liste d'attente (/bientot/ ou /bientot/pro/), en deux colonnes
+ * sur grand écran : à gauche l'étiquette « Bientôt », le titre, ce que
+ * l'inscription apporte et la box ; à droite le formulaire, dans un cadre,
+ * visible dès l'arrivée, suivi du renvoi vers l'autre liste. Sur téléphone, tout
+ * s'empile, le formulaire juste après les trois promesses. Puis la notice
+ * « Vos données ». Les textes sont dans src/content/bientot.ts.
+ * Avec PUBLIC_LISTE_ATTENTE=false (version sans service /api/), un renvoi
+ * vers notre adresse e-mail remplace le formulaire.
+ *
+ *   <WaitlistPage list="pro" />
+ */
+import WaitlistForm from './WaitlistForm.astro';
+import PrivacyNotice from '../formulaire/PrivacyNotice.astro';
+import Glyph from '../Glyph.astro';
+import PrototypeFigure from '../prototype/PrototypeFigure.astro';
+import SoonBadge from '../SoonBadge.astro';
+import RichText from '../texte/RichText.astro';
+import { keepWordsTogether } from '../accueil/no-break';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { waitlistForm, waitlists } from '../../content/bientot.ts';
+import { prototype } from '../../content/prototype.ts';
+import { launch } from '../../data/faits.ts';
+import type { ListId } from '../../lib/liste/regles.ts';
+import { PUBLIC_LISTE_ATTENTE } from 'astro:env/client';
+
+interface Props {
+  list: ListId;
+}
+
+const { list } = Astro.props;
+const { meta, intro, promises, other } = waitlists[list];
+---
+
+<BaseLayout title={meta.title} description={meta.description}>
+  <section class="waitlist-page" aria-labelledby="titre-liste">
+    <div class="container waitlist-page__grid">
+      <div class="waitlist-page__text">
+        <p class="waitlist-page__kicker">
+          <SoonBadge label={launch.label} />
+          <span class="kicker">{intro.kicker}</span>
+        </p>
+        <h1 id="titre-liste" class="waitlist-page__title">
+          {keepWordsTogether(intro.title)}
+        </h1>
+        <p class="waitlist-page__lead">{keepWordsTogether(intro.lead)}</p>
+
+        <ul class="promises">
+          {promises.map((promise) => (
+            <li class="promises__item">
+              <Glyph name="check" class="promises__icon" />
+              <span>{promise}</span>
+            </li>
+          ))}
+        </ul>
+
+        <PrototypeFigure
+          view={prototype.hero.view}
+          alt={prototype.hero.alt}
+          caption={prototype.hero.caption}
+          sizes="(min-width: 60rem) 20rem, 1px"
+          class="waitlist-page__visual"
+        />
+      </div>
+
+      <div class="waitlist-page__form">
+        {PUBLIC_LISTE_ATTENTE ? (
+          <WaitlistForm list={list} />
+        ) : (
+          <p class="closed">
+            <RichText parts={waitlistForm.closed} />
+          </p>
+        )}
+        <p class="other-list">
+          {other.text} <a href={other.link.href}>{other.link.label}</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <PrivacyNotice copy={waitlistForm.privacy} />
+</BaseLayout>
+
+<style>
+  .waitlist-page {
+    padding-block: clamp(2rem, 1rem + 3vw, 4rem) var(--space-section);
+  }
+
+  .waitlist-page__grid {
+    display: grid;
+    gap: var(--space-xl);
+    align-items: start;
+  }
+
+  .waitlist-page__text {
+    display: grid;
+    gap: var(--space-m);
+    justify-items: start;
+  }
+
+  .waitlist-page__kicker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    margin: 0;
+  }
+
+  .waitlist-page__title {
+    max-inline-size: 20ch;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--step-4);
+    font-weight: 400;
+    font-variation-settings: var(--font-display-variation);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .waitlist-page__lead {
+    max-inline-size: 40ch;
+    margin: 0;
+    font-size: var(--step-1);
+    line-height: 1.5;
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+
+  .promises {
+    display: grid;
+    gap: var(--space-2xs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .promises__item {
+    display: flex;
+    gap: var(--space-xs);
+    align-items: flex-start;
+  }
+
+  .promises__item :global(.promises__icon) {
+    flex: none;
+    margin-block-start: 0.15em;
+    color: var(--success);
+  }
+
+  /* La box n'apparaît qu'à côté du formulaire, sur grand écran : sur
+     téléphone, elle repousserait le formulaire loin sous les promesses. */
+  .waitlist-page__text :global(.waitlist-page__visual) {
+    display: none;
+    inline-size: min(100%, 20rem);
+  }
+
+  /* Le formulaire, dans un cadre fin. */
+  .waitlist-page__form {
+    display: grid;
+    gap: var(--space-m);
+    padding: var(--space-l) var(--space-m);
+    border: var(--rule-width) solid var(--line-strong);
+    border-radius: var(--radius);
+  }
+
+  .closed,
+  .other-list {
+    margin: 0;
+  }
+
+  .other-list {
+    padding-block-start: var(--space-m);
+    border-block-start: var(--rule-width) solid var(--line);
+    color: var(--text-muted);
+  }
+
+  @media (min-width: 40rem) {
+    .waitlist-page__form {
+      padding: var(--space-xl);
+    }
+  }
+
+  /* Grand écran : texte et box à gauche, formulaire à droite. */
+  @media (min-width: 60rem) {
+    .waitlist-page__grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: var(--space-2xl);
+    }
+
+    .waitlist-page__title {
+      max-inline-size: none;
+      font-size: var(--step-3);
+    }
+
+    .waitlist-page__text :global(.waitlist-page__visual) {
+      display: grid;
+    }
+  }
+
+  /* Écran assez haut pour toute la colonne de gauche : elle reste à l'écran
+     pendant que l'on remplit le formulaire. Plus bas, elle défilerait coupée. */
+  @media (min-width: 60rem) and (min-height: 54rem) {
+    .waitlist-page__text {
+      position: sticky;
+      inset-block-start: calc(var(--header-height) + var(--space-l));
+    }
+  }
+</style>

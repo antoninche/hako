@@ -10,9 +10,9 @@ import RichText from './RichText.astro';
 import SectionHeader from './SectionHeader.astro';
 import { offers } from '../../content/accueil';
 import { missingPrice } from '../../data/faits';
-import { routes } from '../../data/navigation';
+import { waitlistFor } from '../../data/navigation';
 import { pricing } from '../../data/tarifs';
-import { orMissing } from '../../lib/commande/inline';
+import { orMissing } from '../../lib/texte/inline';
 import { formatEur, formatList } from '../../lib/format';
 
 const { home, pro } = pricing.offers;
@@ -25,8 +25,6 @@ const extraStorage = pricing.storage
   .filter((option) => option.id !== pricing.includedStorage)
   .map((option) => option.label);
 
-const orderHref = (id: string) => `${routes.order}?offre=${id}`;
-
 /** Montant et statut de TVA, par exemple « 100 € TTC » (statut omis s'il manque). */
 const withTax = (amountEur: number, tax: string | null | undefined): string =>
   [formatEur(amountEur), tax].filter(Boolean).join('\u00a0');
@@ -34,7 +32,6 @@ const withTax = (amountEur: number, tax: string | null | undefined): string =>
 const homeValues = {
   stockage: included.label,
   majSecurite: orMissing(home.securityUpdates, missingPrice.securityUpdates(home)),
-  majApplications: home.appUpdates ?? '',
   tarifSav:
     home.afterSalesRateEur == null
       ? missingPrice.afterSalesRate(home)
@@ -79,7 +76,7 @@ const proValues = {
         details={offers.home.details}
         features={offers.home.features}
         values={homeValues}
-        cta={{ label: offers.home.cta, href: orderHref(home.id) }}
+        cta={{ label: offers.home.cta, href: waitlistFor.home }}
       />
       <OfferCard
         id={pro.id}
@@ -93,7 +90,7 @@ const proValues = {
         details={offers.pro.details}
         features={offers.pro.features}
         values={proValues}
-        cta={{ label: offers.pro.cta, href: orderHref(pro.id) }}
+        cta={{ label: offers.pro.cta, href: waitlistFor.pro }}
       />
     </div>
 

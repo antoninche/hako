@@ -21,7 +21,7 @@ import { company } from '../data/entreprise';
 import { missingPrice, nameSentence, proMaintenance, remoteAccess } from '../data/faits';
 import { routes } from '../data/navigation';
 import { pricing } from '../data/tarifs';
-import { orMissing } from '../lib/commande/inline';
+import { orMissing } from '../lib/texte/inline';
 import { formatEur } from '../lib/format';
 import type { Maybe } from '../lib/todo';
 import type { Link, Paragraph } from './la-box';
@@ -64,7 +64,7 @@ const homeAfterSalesRate: Maybe<string> =
 const proSubscription: Paragraph = subscription
   ? [
       pro.name,
-      ', pour les entreprises, ajoute à l’achat un abonnement de ',
+      ', pour les entreprises, ajoutera à l’achat un abonnement de ',
       formatEur(subscription.monthlyEur),
       '\u00a0',
       orMissing(subscription.taxStatus, missingPrice.subscriptionTax(pro)),
@@ -135,9 +135,9 @@ export const engagement = {
       title: 'Pas d’abonnement caché',
       text: [
         [
-          `${home.name} s’achète une fois, sans abonnement. Les mises à jour de sécurité du système sont incluses pendant `,
+          `${home.name} s’achètera une fois, sans abonnement. Les mises à jour de sécurité du système seront incluses pendant `,
           homeUpdates,
-          `\u00a0; les applications sont mises à jour ${home.appUpdates ?? ''}. Hors garantie, le service après-vente est facturé `,
+          `. Hors garantie, le service après-vente sera facturé `,
           homeAfterSalesRate,
           ' par intervention.',
         ],
@@ -150,7 +150,7 @@ export const engagement = {
       title: 'Un humain près de chez vous',
       text: [
         [
-          'Nous installons la box chez vous, puis nous vous montrons comment vous en servir, sur place. Pour les personnes plus éloignées, nous aidons aussi en appel vidéo.',
+          'Nous installerons la box chez vous, puis nous vous montrerons comment vous en servir, sur place. Pour les personnes plus éloignées, nous aiderons aussi en appel vidéo.',
         ],
         [company.serviceArea.sentence, ' Hors de cette zone : ', company.serviceArea.outside, '.'],
       ],
@@ -163,7 +163,12 @@ export const engagement = {
         [
           'Zéro cookie, zéro traceur. Ce site ne charge rien depuis d’autres sites : ni police d’écriture, ni vidéo, ni outil de statistiques. C’est pour cela qu’aucun bandeau de cookies ne s’affiche.',
         ],
-        ['Des tests automatiques le vérifient sur chaque page du site.'],
+        [
+          'Pour savoir quelles pages sont lues, nous comptons nous-mêmes les visites : le nombre de pages vues chaque jour, sans cookie et sans votre adresse IP.',
+        ],
+        [
+          'Des tests automatiques vérifient, sur chaque page du site, qu’aucune requête ne part vers un autre site.',
+        ],
       ],
     },
     {
@@ -171,7 +176,7 @@ export const engagement = {
       title: 'Assemblée à la main en Provence',
       text: [
         [
-          'Chaque box est assemblée et vérifiée à la main, en Provence, avant d’arriver chez vous. Son boîtier est imprimé en 3D.',
+          'Chaque box sera assemblée et vérifiée à la main, en Provence, avant d’arriver chez vous. Son boîtier est imprimé en 3D.',
         ],
         [
           'Nous sommes trois, chacun avec son domaine : le logiciel et le système, le commerce et la relation avec vous, le design et la finance.',

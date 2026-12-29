@@ -1,17 +1,17 @@
 ---
 /**
- * « Comment se passe la commande » (page Offres) : trois étapes, puis les
- * boutons vers le formulaire de commande et vers la page Contact.
+ * « Comment ça se passera » (page Offres) : trois étapes, puis les boutons
+ * vers la liste d'attente et vers la page Contact.
  */
-import RichText from '../commande/RichText.astro';
+import RichText from '../texte/RichText.astro';
 import { offresPage } from '../../content/offres.ts';
 
 const copy = offresPage.ordering;
 ---
 
-<section class="ordering" aria-labelledby="commande-titre">
+<section class="ordering" aria-labelledby="deroule-titre">
   <div class="container">
-    <h2 class="ordering__title" id="commande-titre">
+    <h2 class="ordering__title" id="deroule-titre">
       {copy.title}
     </h2>
     <ol class="ordering__steps">

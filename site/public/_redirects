@@ -1,0 +1,4 @@
+# Fichier lu par Cloudflare (Workers, fichiers du site) : renvois permanents.
+# L'ancienne page de commande mène à la liste d'attente.
+/commander/ /bientot/ 301
+/commander /bientot/ 301

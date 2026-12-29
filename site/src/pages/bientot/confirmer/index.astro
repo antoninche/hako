@@ -1,0 +1,10 @@
+---
+/**
+ * Confirmer son inscription (/bientot/confirmer/#t=…), depuis le lien de
+ * l'e-mail de confirmation.
+ */
+import TokenAction from '../../../components/liste/TokenAction.astro';
+import { waitlistPages } from '../../../content/bientot.ts';
+---
+
+<TokenAction action="/api/confirmer" copy={waitlistPages.confirm} success="confirmed" />

@@ -1,20 +1,18 @@
 ---
 /**
  * Indicateur des écrans de la page de la HAKO : les cinq écrans numérotés
- * (personnes, mots de passe, fiche, vérification, comptes). Même dessin que
- * l'indicateur du formulaire de commande : cercle fin à venir, cercle épais
- * pour l'écran en cours (aria-current="step"), coche verte et
+ * (personnes, mots de passe, fiche, vérification, comptes) : cercle fin à
+ * venir, cercle épais pour l'écran en cours (aria-current="step"), coche verte et
  * « (écran terminé) », lu par les lecteurs d'écran, pour un écran fait.
  *
  * Sur un écran étroit, seuls les numéros restent visibles : le nom de
  * l'écran en cours est écrit au-dessus de son titre (« Écran 2 sur 5 »), et
  * les noms restent lus par les lecteurs d'écran. « Écran », pas « Étape » :
- * les étapes sont celles du guide. Coche au trait du formulaire de commande
- * (Glyph).
+ * les étapes sont celles du guide. Coche au trait (Glyph).
  * Avec JavaScript seulement (assistant-ui.ts le met à jour).
  * Textes : src/content/assistant.ts, clé common.
  */
-import Glyph from '../commande/Glyph.astro';
+import Glyph from '../Glyph.astro';
 import { assistant } from '../../content/assistant';
 
 const { common } = assistant;

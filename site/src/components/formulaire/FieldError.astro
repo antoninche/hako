@@ -1,0 +1,47 @@
+---
+/**
+ * Message d'erreur d'un champ, caché tant que le champ n'est pas refusé. Le
+ * script du formulaire écrit le texte dans [data-error-text], retire hidden et
+ * relie le message au champ (id « <champ>-erreur »).
+ *
+ *   <FieldError id="email" prefix="Erreur : " />
+ */
+import Glyph from '../Glyph.astro';
+
+interface Props {
+  /** id du champ ; le message reçoit l'id « <id>-erreur ». */
+  id: string;
+  /** Préfixe caché, lu par les lecteurs d'écran : « Erreur : ». */
+  prefix: string;
+}
+
+const { id, prefix } = Astro.props;
+---
+
+<p class="field-error" id={`${id}-erreur`} data-error-for={id} hidden>
+  <Glyph name="alert" class="field-error__icon" />
+  <span>
+    <span class="visually-hidden">{prefix}</span>
+    <span data-error-text></span>
+  </span>
+</p>
+
+<style>
+  .field-error {
+    display: flex;
+    gap: var(--space-2xs);
+    align-items: flex-start;
+    margin: var(--space-3xs) 0 0;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .field-error[hidden] {
+    display: none;
+  }
+
+  .field-error :global(.field-error__icon) {
+    margin-block-start: 0.1em;
+    color: var(--link);
+  }
+</style>

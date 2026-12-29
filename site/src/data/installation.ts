@@ -328,7 +328,7 @@ export const toConfirm: PendingFacts = withFrenchTypography<PendingFacts>({
     '[gestes à vérifier]',
   ),
   appTooNew: todo(
-    'Application Immich ou Nextcloud du téléphone, mise à jour par sa boutique, qui refuse la version figée sur la HAKO (Immich v3.4.1) : message affiché, cause et que faire',
+    'Application Immich ou Nextcloud du téléphone, mise à jour par sa boutique, qui refuse la version figée sur la HAKO (Immich v4.0.1) : message affiché, cause et que faire',
     '[à vérifier]',
   ),
 });

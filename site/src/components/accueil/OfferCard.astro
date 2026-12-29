@@ -2,15 +2,17 @@
 /**
  * Carte d’une offre sur l’accueil. Les prix arrivent déjà mis en forme
  * (voir Offers.astro) ; une information manquante s’affiche en repère jaune.
- * Une offre qui ouvrira plus tard (Hako Pro) porte l’étiquette « Bientôt » à
- * côté de son nom, et sa phrase sous la ligne « Pour… ».
+ * Rien n’est encore en vente : chaque offre porte l’étiquette « Bientôt » à
+ * côté de son nom. Hako Pro, qui ouvrira après Hako Home, ajoute sa phrase
+ * sous la ligne « Pour… ».
+ * Le bouton mène à la liste d’attente de l’offre.
  */
 import Fact from '../Fact.astro';
 import Illustration from '../Illustration.astro';
 import SoonBadge from '../SoonBadge.astro';
 import RichText from './RichText.astro';
 import type { HomeIllustration } from '../../content/accueil';
-import { proOpening } from '../../data/faits';
+import { launch, proOpening } from '../../data/faits';
 import type { Maybe } from '../../lib/todo';
 
 interface Props {
@@ -47,8 +49,8 @@ const {
   cta,
 } = Astro.props;
 const titleId = `offre-${id}`;
-// L'offre qui ouvrira plus tard (src/data/faits.ts) : étiquette et phrase.
-const soon = id === proOpening.offer;
+// L'offre qui ouvrira après l'autre (src/data/faits.ts) : sa phrase.
+const later = id === proOpening.offer;
 ---
 
 <article class="offer" aria-labelledby={titleId}>
@@ -58,10 +60,10 @@ const soon = id === proOpening.offer;
   <div class="offer__body">
     <div class="offer__head">
       <h3 id={titleId} class="offer__name">
-        <span>{name}</span> {soon && <SoonBadge label={proOpening.label} />}
+        <span>{name}</span> <SoonBadge label={launch.label} />
       </h3>
       <p class="offer__audience">{audience}</p>
-      {soon && <p class="offer__soon">{proOpening.sentence}</p>}
+      {later && <p class="offer__soon">{proOpening.sentence}</p>}
     </div>
 
     <div class="offer__pricing">

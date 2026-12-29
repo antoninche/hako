@@ -89,7 +89,7 @@ import {
 } from '../data/assistant';
 import { boxAddress, toConfirm } from '../data/installation';
 import { routes } from '../data/navigation';
-import { emailLink } from '../lib/commande/inline';
+import { emailLink } from '../lib/texte/inline';
 import type { Maybe } from '../lib/todo';
 import { installation, type StepId as GuideStepId } from './installation';
 import { videosOnline } from './tutoriels';
@@ -1339,7 +1339,7 @@ export const assistant = {
             'Laissez votre HAKO branchée en permanence : c’est elle qui garde vos photos et vos fichiers.',
           ],
           [
-            'Gardez aussi vos photos sur vos téléphones : votre HAKO n’a pas encore de copie de secours.',
+            'Gardez aussi vos photos sur vos téléphones : la copie de secours de votre HAKO n’est pas encore prête.',
           ],
           tutorials,
         ],

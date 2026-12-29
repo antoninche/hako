@@ -1,0 +1,361 @@
+---
+/**
+ * Formulaire d'une liste d'attente : HAKO (list="hako") ou HAKO Pro
+ * (list="pro"). Les champs et leur ordre viennent des textes
+ * (src/content/bientot.ts, `groups`), leurs règles de src/lib/liste/regles.ts.
+ *
+ * Il fonctionne sans JavaScript : un envoi HTML classique vers
+ * /api/inscription, qui renvoie vers la page de remerciement, ou vers ce
+ * formulaire avec l'erreur dans l'adresse (« ?erreur=email.invalid
+ * #erreur-email-invalid ») ; le message correspondant s'affiche alors en haut
+ * du formulaire (:target), sans script. Avec JavaScript (waitlist-form.ts),
+ * les erreurs s'affichent sur chaque champ, avant l'envoi.
+ *
+ *   <WaitlistForm list="hako" />
+ */
+import CheckField from '../formulaire/CheckField.astro';
+import ErrorSummary from '../formulaire/ErrorSummary.astro';
+import SelectField from '../formulaire/SelectField.astro';
+import TextField from '../formulaire/TextField.astro';
+import type { FormLabels } from '../formulaire/types.ts';
+import Glyph from '../Glyph.astro';
+import RichText from '../texte/RichText.astro';
+import { fieldCopy, waitlistForm, waitlists, type WaitlistField } from '../../content/bientot.ts';
+import {
+  FIELD_RULES,
+  HONEYPOT_FIELD,
+  LIST_FIELD,
+  PAGE_FIELD,
+  WAITLIST_PAGES,
+  type FieldRule,
+  type ListId,
+  type ValidationCode,
+} from '../../lib/liste/regles.ts';
+
+interface Props {
+  list: ListId;
+}
+
+const { list } = Astro.props;
+const copy = waitlists[list];
+const common = waitlistForm;
+const rules: Readonly<Record<string, FieldRule>> = FIELD_RULES[list];
+const labels: FormLabels = {
+  optional: common.optional,
+  errorPrefix: common.errors.prefix,
+  tooLong: common.tooLong,
+  noChoice: common.noChoice,
+};
+
+/** Attributs propres à certains champs (saisie automatique, clavier du téléphone). */
+const CONTROLS: Partial<
+  Record<
+    WaitlistField,
+    {
+      type?: 'email' | 'tel';
+      autocomplete: string;
+      inputmode?: 'numeric' | 'email' | 'tel';
+      spellcheck?: boolean;
+      width?: 'short';
+    }
+  >
+> = {
+  prenom: { autocomplete: 'given-name', spellcheck: false },
+  email: { type: 'email', autocomplete: 'email', inputmode: 'email', spellcheck: false },
+  telephone: { type: 'tel', autocomplete: 'tel', inputmode: 'tel' },
+  entreprise: { autocomplete: 'organization' },
+  metier: { autocomplete: 'organization-title' },
+  postes: { autocomplete: 'off', inputmode: 'numeric', width: 'short' },
+  code_postal: { autocomplete: 'postal-code', inputmode: 'numeric', width: 'short' },
+};
+
+/** id d'un champ dans la page : son nom, avec des tirets. */
+const idOf = (field: string): string => field.replaceAll('_', '-');
+const AREA_NOTE_ID = 'zone-hors';
+
+/** Message d'un champ pour une raison de refus (longueur maximale comprise). */
+function messageOf(field: WaitlistField, code: ValidationCode): string | undefined {
+  const rule = rules[field];
+  if (code === 'tooLong' && rule?.kind === 'text') {
+    return common.tooLong.replace('{max}', String(rule.maxLength));
+  }
+  return fieldCopy(list, field).messages[code];
+}
+
+/** Erreurs possibles, affichées sans JavaScript quand l'adresse les désigne (#erreur-…). */
+const fields = copy.groups.flatMap((group) => group.fields);
+const staticErrors = fields.flatMap((field) =>
+  (['required', 'invalid', 'tooLong', 'unchecked'] as const).flatMap((code) => {
+    const message = messageOf(field, code);
+    return message ? [{ id: `erreur-${field}-${code}`, message, target: idOf(field) }] : [];
+  }),
+);
+const sendErrors = (['tooFast', 'tooMany', 'server'] as const).map((code) => ({
+  id: `erreur-envoi-${code}`,
+  message: common.send[code],
+}));
+---
+
+<form class="waitlist" method="post" action="/api/inscription" data-waitlist-form data-list={list}>
+  <ErrorSummary
+    id="erreurs"
+    titleOne={common.errors.titleOne}
+    titleMany={common.errors.titleMany}
+  />
+  <p class="visually-hidden" role="status" data-announcer></p>
+
+  {/* Sans JavaScript : le service renvoie ici avec #erreur-<champ>-<raison>. */}
+  <div class="static-errors">
+    {staticErrors.map((error) => (
+      <p class="static-error" id={error.id}>
+        <Glyph name="alert" class="static-error__icon" />
+        <span>
+          <span class="visually-hidden">{common.errors.prefix}</span>
+          {error.message} <a href={`#${error.target}`}>{common.goToField}</a>
+          <span class="static-error__retry">{common.noScriptRetry}</span>
+        </span>
+      </p>
+    ))}
+    {sendErrors.map((error) => (
+      <p class="static-error" id={error.id}>
+        <Glyph name="alert" class="static-error__icon" />
+        <span>
+          <span class="visually-hidden">{common.errors.prefix}</span>
+          {error.message}
+        </span>
+      </p>
+    ))}
+  </div>
+
+  <p class="waitlist__note">{common.requiredNote}</p>
+
+  <input type="hidden" name={LIST_FIELD} value={list} />
+  <input type="hidden" name={PAGE_FIELD} value={WAITLIST_PAGES[list].form} />
+  {/* Champ piège : invisible, hors du parcours au clavier ; seul un robot le remplit. */}
+  <div class="trap" aria-hidden="true">
+    <label for="site-web">{common.honeypot}</label>
+    <input type="text" id="site-web" name={HONEYPOT_FIELD} tabindex="-1" autocomplete="off" />
+  </div>
+
+  {copy.groups.map((group, index) => (
+    <fieldset class="group" aria-describedby={group.hint ? `groupe-${index}-aide` : undefined}>
+      <legend class="group__legend">{group.legend}</legend>
+      {group.hint && (
+        <p class="group__hint" id={`groupe-${index}-aide`}>
+          {group.hint}
+        </p>
+      )}
+      <div class="fields">
+        {group.fields.map((field) => {
+          const rule = rules[field];
+          const text = fieldCopy(list, field);
+          const id = idOf(field);
+          if (!rule) return null;
+          if (rule.kind === 'check') {
+            return <CheckField name={field} id={id} copy={text} rule={rule} labels={labels} />;
+          }
+          if (rule.kind === 'choice') {
+            return <SelectField name={field} id={id} copy={text} rule={rule} labels={labels} />;
+          }
+          return (
+            <>
+              <TextField
+                name={field}
+                id={id}
+                copy={text}
+                rule={rule}
+                labels={labels}
+                {...(CONTROLS[field] ?? {})}
+                {...(field === 'code_postal' ? { note: AREA_NOTE_ID } : {})}
+              />
+              {field === 'code_postal' && (
+                <div class="area-note" id={AREA_NOTE_ID} data-area-outside hidden>
+                  <Glyph name="info" class="area-note__icon" />
+                  <p class="area-note__text">
+                    <RichText parts={common.outsideArea} />
+                  </p>
+                </div>
+              )}
+            </>
+          );
+        })}
+      </div>
+    </fieldset>
+  ))}
+
+  <p
+    class="send-error"
+    role="alert"
+    data-send-error
+    data-msg-network={common.send.network}
+    data-msg-server={common.send.server}
+    data-msg-too-fast={common.send.tooFast}
+    data-msg-too-many={common.send.tooMany}
+    hidden
+  >
+    <Glyph name="alert" class="send-error__icon" />
+    <span data-send-error-text></span>
+  </p>
+
+  <div class="waitlist__actions">
+    <button type="submit" class="btn btn--primary" data-submit data-sending-text={common.sending}>
+      {common.submit}
+    </button>
+  </div>
+</form>
+
+<script>
+  import { initWaitlistForm } from './waitlist-form.ts';
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-waitlist-form]')) {
+    initWaitlistForm(form);
+  }
+</script>
+
+<style>
+  .waitlist {
+    display: grid;
+    gap: var(--space-xl);
+  }
+
+  /* L'attribut hidden l'emporte toujours, même sur un display défini ici. */
+  .waitlist :global([hidden]) {
+    display: none !important;
+  }
+
+  .waitlist__note {
+    margin: 0;
+    color: var(--text-muted);
+  }
+
+  /* ---------- Erreurs sans JavaScript ---------- */
+
+  .static-errors {
+    display: contents;
+  }
+
+  .static-error {
+    display: none;
+    gap: var(--space-xs);
+    align-items: flex-start;
+    margin: 0;
+    padding: var(--space-m);
+    border: 2px solid var(--link);
+    border-radius: var(--radius);
+    font-weight: 700;
+    background-color: var(--surface);
+    scroll-margin-top: calc(var(--header-height) + var(--space-m));
+  }
+
+  .static-error:target {
+    display: flex;
+  }
+
+  .static-error :global(.static-error__icon) {
+    margin-block-start: 0.1em;
+    color: var(--link);
+  }
+
+  .static-error__retry {
+    display: block;
+    margin-block-start: var(--space-2xs);
+    font-weight: 400;
+  }
+
+  /* ---------- Champ piège ---------- */
+
+  .trap {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---------- Groupes de champs ---------- */
+
+  .group {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .group > :global(*) + :global(*) {
+    margin-block-start: var(--space-m);
+  }
+
+  .group > .group__legend + :global(*) {
+    margin-block-start: var(--space-s);
+  }
+
+  .group__legend {
+    padding: 0;
+    font-family: var(--font-ui);
+    font-size: var(--step-1);
+    font-weight: 700;
+    letter-spacing: var(--tracking-ui);
+    line-height: var(--leading-snug);
+  }
+
+  .group > .group__hint {
+    margin-block-start: var(--space-3xs);
+    color: var(--text-muted);
+  }
+
+  .fields {
+    display: grid;
+    gap: var(--space-m);
+  }
+
+  /* ---------- Zone d'intervention ---------- */
+
+  .area-note {
+    display: flex;
+    gap: var(--space-xs);
+    align-items: flex-start;
+    padding: var(--space-s) var(--space-m);
+    border-inline-start: 3px solid var(--line-strong);
+    background-color: var(--surface);
+  }
+
+  .area-note :global(.area-note__icon) {
+    margin-block-start: 0.15em;
+    color: var(--link);
+  }
+
+  .area-note__text {
+    margin: 0;
+  }
+
+  /* ---------- Envoi ---------- */
+
+  .send-error {
+    display: flex;
+    gap: var(--space-xs);
+    align-items: flex-start;
+    margin: 0;
+    font-weight: 700;
+  }
+
+  .send-error :global(.send-error__icon) {
+    color: var(--link);
+  }
+
+  .waitlist__actions {
+    padding-block-start: var(--space-m);
+    border-block-start: var(--rule-width) solid var(--line);
+  }
+
+  .waitlist__actions :global(.btn) {
+    inline-size: 100%;
+  }
+
+  @media (min-width: 30rem) {
+    .waitlist__actions :global(.btn) {
+      inline-size: auto;
+      min-inline-size: 12rem;
+    }
+  }
+</style>

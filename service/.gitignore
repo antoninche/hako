@@ -1,0 +1,10 @@
+# Dépendances
+node_modules/
+# Base locale et fichiers de travail de wrangler
+.wrangler/
+# Secrets locaux de « wrangler dev » (modèle : .dev.vars.exemple)
+.dev.vars
+.dev.vars.*
+!.dev.vars.exemple
+# Liste des pages du site, écrite par « npm run pages » depuis ../site/dist
+genere/

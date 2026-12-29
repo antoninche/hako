@@ -1,0 +1,109 @@
+---
+/**
+ * Cadre commun d'un champ de formulaire : intitulé, « (facultatif) », aide,
+ * message d'erreur, puis le champ lui-même (passé en contenu, avec la classe
+ * field__control). Sert à TextField et SelectField.
+ *
+ * Le message d'erreur est placé au-dessus du champ (il reste visible quand le
+ * clavier du téléphone est ouvert) et n'apparaît qu'après vérification : le
+ * script du formulaire écrit son texte et le relie au champ (aria-describedby).
+ *
+ *   <Field id="email" copy={copy} required labels={labels}>
+ *     <input class="field__control" id="email" … />
+ *   </Field>
+ */
+import FieldError from './FieldError.astro';
+import RichText from '../texte/RichText.astro';
+import type { FieldCopy } from './types.ts';
+
+interface Props {
+  id: string;
+  copy: FieldCopy;
+  required: boolean;
+  /** « facultatif », et le préfixe caché « Erreur : ». */
+  labels: { readonly optional: string; readonly errorPrefix: string };
+  /** Largeur : « short » pour un code postal ou un nombre. */
+  width?: 'full' | 'short';
+}
+
+const { id, copy, required, labels, width = 'full' } = Astro.props;
+---
+
+<div class:list={['field', `field--${width}`]}>
+  <label class="field__label" for={id}>
+    {copy.label}
+    {!required && <span class="field__optional">{` (${labels.optional})`}</span>}
+  </label>
+  {copy.hint && (
+    <p class="field__hint" id={`${id}-aide`}>
+      <RichText parts={[copy.hint]} />
+    </p>
+  )}
+  <FieldError id={id} prefix={labels.errorPrefix} />
+  <slot />
+</div>
+
+<style>
+  .field {
+    display: grid;
+    gap: var(--space-3xs);
+    align-content: start;
+  }
+
+  .field__label {
+    font-family: var(--font-ui);
+    font-weight: 700;
+    letter-spacing: var(--tracking-ui);
+    line-height: 1.3;
+  }
+
+  /* « (facultatif) » : plus discret que l'intitulé. D-DIN n'existe qu'en
+     gras sur le site, d'où la police du texte courant. */
+  .field__optional {
+    font-family: var(--font-body);
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--text-muted);
+  }
+
+  .field__hint {
+    margin: 0;
+    font-size: var(--step--1);
+    color: var(--text-muted);
+  }
+
+  .field :global(.field__control) {
+    inline-size: 100%;
+    min-block-size: 3rem;
+    margin-block-start: var(--space-3xs);
+    padding: 0.625rem 0.875rem;
+    border: var(--rule-width) solid var(--line-strong);
+    border-radius: var(--radius-s);
+    font: inherit;
+    color: var(--text);
+    background-color: var(--surface);
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      box-shadow var(--dur-1) var(--ease-out);
+  }
+
+  .field :global(.field__control:hover) {
+    border-color: var(--text);
+  }
+
+  .field :global(.field__control:focus-visible) {
+    outline: var(--focus-width) solid var(--focus);
+    outline-offset: 1px;
+    border-color: var(--text);
+  }
+
+  /* Champ refusé : bordure épaisse en plus du message (jamais la couleur seule). */
+  .field :global(.field__control[aria-invalid='true']) {
+    border-color: var(--link);
+    box-shadow: inset 0 0 0 1px var(--link);
+  }
+
+  .field--short :global(.field__control) {
+    max-inline-size: 10rem;
+  }
+</style>

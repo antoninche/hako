@@ -1,0 +1,4 @@
+node_modules/
+.wrangler/
+genere/
+package-lock.json

@@ -5,7 +5,6 @@
  * sans la recopier :
  *
  *   <Detail of="security-updates" />   durée des mises à jour de sécurité du système de Hako Home
- *   <Detail of="app-updates" />        mise à jour des applications de Hako Home
  *   <Detail of="pro-commitment" />     durée d'engagement de l'abonnement de Hako Pro
  *   <Detail of="pro-response-time" />  délai de réponse garanti de Hako Pro
  *   <Detail of="included-storage" />   stockage inclus (« 1 To »)
@@ -13,8 +12,8 @@
  *   <Detail of="mover-offers" />       offres qui comprennent le déménageur (« Hako Home et Hako Pro »)
  *   <Detail of="remote-access" />      accès depuis l’extérieur : pas prévu, choix de sécurité
  *   <Detail of="pro-maintenance" />    maintenance à distance de Hako Pro : tunnel WireGuard, sur demande
- *   <Detail of="payment" />            paiement : par virement, pas encore en ligne (phrase)
- *   <Detail of="pro-subscription-payment" /> abonnement de Hako Pro : chaque mois, par virement (phrase)
+ *   <Detail of="launch" />             pas encore en vente : s'inscrire pour être prévenu (phrase)
+ *   <Detail of="no-payment" />         rien à payer pour l'instant (phrase)
  *   <Detail of="warranty" />           garantie d'un an, en plus de la garantie légale (phrase)
  *   <Detail of="service-area" />       phrase sur la zone d'intervention
  *   <Detail of="outside-area" />       ce que nous proposons hors de cette zone
@@ -34,23 +33,22 @@ import Text from '../texte/Text.astro';
 import Todo from '../Todo.astro';
 import { company } from '../../data/entreprise';
 import {
+  launch,
   missingPrice,
   moverOffers,
-  payment,
+  noPayment,
   proMaintenance,
-  proSubscriptionPayment,
   remoteAccess,
   warranty,
 } from '../../data/faits';
 import { boxAddress, requirements } from '../../data/installation';
 import { pricing } from '../../data/tarifs';
-import { orMissing } from '../../lib/commande/inline';
+import { orMissing } from '../../lib/texte/inline';
 import { formatList } from '../../lib/format';
 import { isTodo, type Maybe } from '../../lib/todo';
 
 export type DetailId =
   | 'security-updates'
-  | 'app-updates'
   | 'pro-commitment'
   | 'pro-response-time'
   | 'included-storage'
@@ -58,8 +56,8 @@ export type DetailId =
   | 'mover-offers'
   | 'remote-access'
   | 'pro-maintenance'
-  | 'payment'
-  | 'pro-subscription-payment'
+  | 'launch'
+  | 'no-payment'
   | 'warranty'
   | 'service-area'
   | 'outside-area'
@@ -85,7 +83,6 @@ const options = pricing.storage
 
 const values: Record<DetailId, Maybe<string>> = {
   'security-updates': orMissing(home.securityUpdates, missingPrice.securityUpdates(home)),
-  'app-updates': home.appUpdates ?? '',
   'pro-commitment': orMissing(pro.subscription?.commitment, missingPrice.commitment(pro)),
   'pro-response-time': orMissing(pro.subscription?.responseTime, missingPrice.responseTime(pro)),
   'included-storage': included.label,
@@ -93,8 +90,9 @@ const values: Record<DetailId, Maybe<string>> = {
   'mover-offers': moverOffers.names,
   'remote-access': remoteAccess.choice,
   'pro-maintenance': proMaintenance,
-  payment,
-  'pro-subscription-payment': proSubscriptionPayment,
+  // Début de la réponse « Peut-on déjà acheter une HAKO ? ».
+  launch: launch.sentence,
+  'no-payment': noPayment,
   warranty: warranty.sentence,
   'service-area': company.serviceArea.sentence,
   'outside-area': company.serviceArea.outside,

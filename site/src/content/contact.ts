@@ -21,7 +21,8 @@ export interface ContactPageCopy {
   readonly reach: {
     readonly title: string;
     readonly emailLabel: string;
-    readonly order: {
+    /** Renvoi vers la liste d’attente : rien n’est encore en vente. */
+    readonly waitlist: {
       readonly title: string;
       readonly text: string;
       readonly link: NavLink;
@@ -49,24 +50,24 @@ export interface ContactPageCopy {
 export const contactPage: ContactPageCopy = {
   title: 'Contact et équipe',
   description:
-    'Écrire à HAKO, et faire connaissance avec l’équipe : trois étudiants en Provence, qui installent votre box chez vous.',
+    'Écrire à HAKO, et faire connaissance avec l’équipe : trois étudiants en Provence, qui installeront votre box chez vous.',
   intro:
-    'Pour toute question sur la box ou sur votre commande, écrivez-nous. Nous sommes trois étudiants, en Provence.',
+    'Pour toute question sur la box ou sur la liste d’attente, écrivez-nous. Nous sommes trois étudiants, en Provence.',
 
   reach: {
     title: 'Nous joindre',
     emailLabel: 'Par e-mail',
-    order: {
-      title: 'Pour commander',
-      text: 'Le formulaire vous guide en trois étapes. Pour l’instant, c’est une démonstration : pour commander, écrivez-nous.',
-      link: { label: 'Voir le formulaire', href: routes.order },
+    waitlist: {
+      title: 'Être prévenu du lancement',
+      text: 'HAKO n’est pas encore en vente. Inscrivez-vous sur la liste d’attente : nous vous écrirons au lancement.',
+      link: { label: 'S’inscrire', href: routes.waitlist },
     },
   },
 
   team: {
     title: 'L’équipe',
     intro:
-      'Trois étudiants, chacun responsable d’un domaine. C’est nous qui assemblons votre box, l’installons chez vous et répondons à vos questions.',
+      'Trois étudiants, chacun responsable d’un domaine. C’est nous qui assemblerons votre box, l’installerons chez vous et répondrons à vos questions.',
     linkedinLabel: 'Profil LinkedIn',
   },
 

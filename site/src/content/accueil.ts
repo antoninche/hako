@@ -22,9 +22,13 @@
  * l’intérieur des guillemets « » sont insécables.
  */
 import { moverOffers, remoteAccess } from '../data/faits';
-import { orderLink, routes, type NavLink } from '../data/navigation';
+import { routes, waitlistLink, type NavLink } from '../data/navigation';
 import { pricing, type OfferId } from '../data/tarifs';
 import { formatEur } from '../lib/format';
+import { findStorage } from '../lib/tarifs/pricing';
+
+/** Capacité de stockage incluse (src/data/tarifs.ts), écrite dans les phrases. */
+const includedStorageLabel = findStorage(pricing, pricing.includedStorage).label;
 
 /* ------------------------------------------------------------------ */
 /* Types communs                                                       */
@@ -34,7 +38,7 @@ import { formatEur } from '../lib/format';
 export type HomeIllustration =
   | 'probleme'
   | 'demenageur'
-  | 'etape-commande'
+  | 'etape-inscription'
   | 'etape-assemblage'
   | 'etape-installation'
   | 'etape-chez-vous'
@@ -83,15 +87,14 @@ export const meta = {
 /* ------------------------------------------------------------------ */
 
 export interface HeroCopy {
-  /** Petite ligne au-dessus de l’accroche : dit en clair ce qu’est HAKO. */
+  /** Petite ligne au-dessus de l’accroche, après l’étiquette « Bientôt ». */
   readonly kicker: string;
+  /** Sous l’accroche (le h1 vient de src/data/entreprise.ts). */
+  readonly lead: string;
   readonly primary: NavLink;
   readonly secondary: NavLink;
-  /**
-   * Sous les deux boutons : un lien vers le guide d’installation, qui servira
-   * bientôt, quand nous enverrons la box hors de notre zone.
-   */
-  readonly received: { readonly text: string; readonly link: NavLink };
+  /** Sous les deux boutons, en petit : ce que l’inscription engage. */
+  readonly note: string;
   /** Nom de la liste de repères, lu par les lecteurs d’écran. */
   readonly highlightsLabel: string;
   readonly highlights: readonly string[];
@@ -105,21 +108,18 @@ const homePrice = [formatEur(pricing.offers.home.priceEur), pricing.offers.home.
   .filter(Boolean)
   .join('\u00a0');
 
-/** L’accroche et la promesse viennent de src/data/entreprise.ts. */
 export const hero: HeroCopy = {
-  kicker: 'Une box pour vos photos et vos fichiers',
-  primary: orderLink,
+  kicker: 'Hako Home',
+  lead: 'Les photos et les fichiers de toute la famille, sur une box qui vous appartient. Installée chez vous, sans abonnement.',
+  primary: { label: 'Rejoindre la liste d’attente', href: waitlistLink.href },
   secondary: { label: 'Découvrir la box', href: routes.box },
-  received: {
-    text: 'Bientôt, hors de notre zone, vous installerez votre HAKO vous-même.',
-    link: { label: 'Voir le guide pas à pas', href: routes.install },
-  },
+  note: 'Gratuit et sans engagement. Les inscrits seront servis en premier.',
   highlightsLabel: 'En bref',
   highlights: [
-    'Assemblée à la main en Provence',
-    `${homePrice}, sans abonnement (Hako Home)`,
-    'Logiciels libres pour vos photos et fichiers',
-    'Aucun accès à vos données sans votre demande',
+    `Prix prévu\u00a0: ${homePrice}`,
+    'Aucun abonnement',
+    'Vos données restent chez vous',
+    'Assemblée en Provence',
   ],
 };
 
@@ -197,8 +197,7 @@ export interface BoxSceneCopy {
 
 export const boxScene: BoxSceneCopy = {
   title: 'Regardez à l’intérieur',
-  intro:
-    'Rien n’est caché : un petit ordinateur Raspberry Pi 5, un disque de stockage rapide (un SSD) et un ventilateur, dans un boîtier imprimé en 3D.',
+  intro: `Un petit ordinateur, un disque de ${includedStorageLabel} pour vos souvenirs et un ventilateur qui garde la box au frais, dans une coque imprimée en 3D.`,
 };
 
 /* ------------------------------------------------------------------ */
@@ -218,27 +217,27 @@ export interface StepsCopy extends SectionIntro {
 export const steps: StepsCopy = {
   kicker: 'En quatre étapes',
   title: 'Comment ça marche',
-  intro: 'De la commande à l’installation, c’est nous trois qui nous occupons de votre box.',
+  intro: 'De l’inscription à l’installation, nous vous accompagnons à chaque étape.',
   items: [
     {
-      illustration: 'etape-commande',
-      title: 'Vous commandez',
-      text: 'Vous choisissez Hako Home ou Hako Pro, et la place de stockage qu’il vous faut. La box se règle en une seule fois, avant l’installation.',
+      illustration: 'etape-inscription',
+      title: 'Vous vous inscrivez',
+      text: 'Vous rejoignez la liste d’attente de Hako Home ou de Hako Pro. C’est gratuit, et vous serez prévenu avant tout le monde.',
     },
     {
       illustration: 'etape-assemblage',
       title: 'Nous préparons votre box',
-      text: 'Nous l’assemblons à la main, en Provence, dans son boîtier imprimé en 3D, puis nous la vérifions.',
+      text: 'Nous l’assemblons à la main, en Provence, puis nous la vérifions avant de vous la remettre.',
     },
     {
       illustration: 'etape-installation',
       title: 'Nous l’installons chez vous',
-      text: 'Dans notre zone, nous la branchons à votre box internet, puis nous vous montrons comment tout fonctionne. Hors de notre zone, bientôt, nous vous l’enverrons, et vous l’installerez avec notre guide pas à pas.',
+      text: 'Dans notre zone, nous la branchons à votre box internet, puis nous vous montrons comment tout fonctionne.',
     },
     {
       illustration: 'etape-chez-vous',
-      title: 'Au quotidien, chez vous',
-      text: 'Vos photos et vos fichiers restent à la maison. Pour une question, écrivez-nous. De courts tutoriels vidéo sont en préparation.',
+      title: 'Vos souvenirs, chez vous',
+      text: 'Vos photos et vos fichiers restent à la maison. Une question\u00a0? Nous restons joignables.',
     },
   ],
 };
@@ -258,12 +257,11 @@ export interface OfferCopy {
   readonly details: readonly string[];
   /**
    * Ce que comprend l’offre. Valeurs possibles : {stockage} capacité incluse ;
-   * {majSecurite} durée des mises à jour de sécurité du système (Home) ;
-   * {majApplications} mise à jour des applications (Home) ; {delai} délai
+   * {majSecurite} durée des mises à jour de sécurité du système (Home) ; {delai} délai
    * de réponse garanti (Pro).
    */
   readonly features: readonly string[];
-  /** Texte du bouton de commande. */
+  /** Texte du bouton vers la liste d’attente de l’offre. */
   readonly cta: string;
 }
 
@@ -292,18 +290,19 @@ const moverFeature = (offer: OfferId): readonly string[] =>
 export const offers: OffersCopy = {
   kicker: 'Nos offres',
   title: 'Pour la famille ou pour l’entreprise',
-  intro: 'Dans les deux cas, vous achetez la box une fois, et elle est à vous.',
+  intro:
+    'Rien n’est encore en vente : voici les prix prévus au lancement, qui peuvent encore changer. Dans les deux cas, vous achèterez la box une fois, et elle sera à vous.',
   home: {
     illustration: 'offre-home',
     priceNote: 'Achat unique, sans abonnement',
-    details: ['Hors garantie, le service après-vente est facturé {tarifSav} par intervention'],
+    details: ['Hors garantie, le service après-vente sera facturé {tarifSav} par intervention'],
     features: [
       'La box, avec {stockage} de stockage',
-      'L’installation et la formation chez vous',
+      'L’installation et la formation chez vous, dans notre zone',
       ...moverFeature('home'),
-      'Les mises à jour de sécurité du système pendant {majSecurite} ; la mise à jour des applications {majApplications}',
+      'Les mises à jour de sécurité du système pendant {majSecurite}',
     ],
-    cta: 'Commander Hako Home',
+    cta: 'Rejoindre la liste Hako Home',
   },
   pro: {
     illustration: 'offre-pro',
@@ -311,11 +310,11 @@ export const offers: OffersCopy = {
     monthly: '+ {mensuel} {taxeAbonnement} par mois',
     details: [
       'Engagement : {engagement}',
-      'Hors garantie, le service après-vente est facturé {tarifSav} par intervention',
+      'Hors garantie, le service après-vente sera facturé {tarifSav} par intervention',
     ],
     features: [
       'La box, avec {stockage} de stockage',
-      'L’installation et la formation chez vous',
+      'L’installation et la formation chez vous, dans notre zone',
       ...moverFeature('pro'),
       'Des comptes pour toute l’équipe, avec des droits d’accès par dossier',
       'Un agenda et des contacts partagés',
@@ -323,7 +322,7 @@ export const offers: OffersCopy = {
       'Une assistance prioritaire, avec une réponse garantie sous {delai}',
       'Les mises à jour et la maintenance, gérées par nous',
     ],
-    cta: 'Commander Hako Pro',
+    cta: 'Rejoindre la liste Hako Pro',
   },
   storageNote:
     'Les deux offres comprennent {inclus} de stockage. Besoin de plus de place ? {options} sont proposés en option.',
@@ -349,7 +348,7 @@ export interface TrustCopy extends SectionIntro {
 export const trust: TrustCopy = {
   kicker: 'Nos engagements',
   title: 'Pourquoi nous faire confiance',
-  intro: 'Sept engagements, avec leurs limites quand il y en a.',
+  intro: 'Des promesses simples, écrites noir sur blanc.',
   items: [
     {
       icon: 'icones/engagement-donnees-chez-vous',
@@ -360,7 +359,7 @@ export const trust: TrustCopy = {
     {
       icon: 'icones/engagement-zero-acces',
       title: 'Zéro accès',
-      text: 'Sans votre demande, nous n’avons pas accès à vos données. À l’installation, votre box crée les comptes et les mots de passe, chez vous. Avec Hako Pro, la maintenance à distance n’a lieu que si vous la demandez.',
+      text: 'Sans votre demande, nous n’avons pas accès à vos données. À l’installation, votre box crée les comptes et les mots de passe, chez vous. Avec Hako Pro, la maintenance à distance n’aura lieu que si vous la demandez.',
     },
     {
       icon: 'icones/engagement-logiciels-libres',
@@ -370,7 +369,7 @@ export const trust: TrustCopy = {
     {
       icon: 'icones/engagement-sans-abonnement',
       title: 'Pas d’abonnement caché',
-      text: 'Hako Home s’achète une fois, sans abonnement. L’abonnement d’assistance de Hako Pro est annoncé clairement, avant toute commande.',
+      text: 'Hako Home s’achètera une fois, sans abonnement. L’abonnement d’assistance de Hako Pro est annoncé clairement, dès maintenant.',
     },
     {
       icon: 'icones/engagement-humain-proche',
@@ -380,7 +379,7 @@ export const trust: TrustCopy = {
     {
       icon: 'icones/engagement-sans-pistage',
       title: 'Ce site ne vous piste pas',
-      text: 'Zéro cookie, zéro traceur : pas de mesure d’audience, et rien n’est chargé depuis un autre site.',
+      text: 'Zéro cookie, zéro traceur : un simple compteur de visites, fait par nous, et rien n’est chargé depuis un autre site.',
     },
     {
       icon: 'icones/engagement-fait-main-provence',
@@ -402,23 +401,16 @@ export interface NearbyCopy {
   readonly text: string;
   /** Avant l’offre hors zone (src/data/entreprise.ts), comme sur les autres pages. */
   readonly outsideLead: string;
-  readonly teamTitle: string;
-  readonly teamText: string;
-  /** Nom de la liste des trois rôles, lu par les lecteurs d’écran. */
-  readonly teamListLabel: string;
   readonly more: NavLink;
 }
 
-/** L’offre hors zone et les rôles de l’équipe viennent de src/data/entreprise.ts. */
+/** L’offre hors zone vient de src/data/entreprise.ts. */
 export const nearby: NearbyCopy = {
   kicker: 'Près de chez vous',
   title: 'Une équipe qui vient jusqu’à vous',
   text: 'Nous nous déplaçons dans la zone indiquée sur la carte.',
   outsideLead: 'Hors de cette zone :',
-  teamTitle: 'Trois étudiants de Provence',
-  teamText: 'C’est nous qui assemblons votre box, et nous qui répondons à vos questions.',
-  teamListLabel: 'L’équipe',
-  more: { label: 'Faire connaissance', href: routes.contact },
+  more: { label: 'Faire connaissance avec l’équipe', href: routes.contact },
 };
 
 /* ------------------------------------------------------------------ */
@@ -434,9 +426,9 @@ export interface FinalCallCopy {
 }
 
 export const finalCall: FinalCallCopy = {
-  title: 'Ramenez vos souvenirs à la maison',
-  text: 'Commandez votre box, ou posez-nous d’abord vos questions par e-mail.',
-  primary: orderLink,
+  title: 'Soyez parmi les premiers',
+  text: 'Inscrivez-vous gratuitement : vous serez prévenu dès le lancement, avant tout le monde, et servi en premier.',
+  primary: { label: 'Rejoindre la liste d’attente', href: waitlistLink.href },
   secondary: { label: 'Nous poser une question', href: routes.contact },
   faq: { label: 'Lire les questions fréquentes', href: routes.faq },
 };

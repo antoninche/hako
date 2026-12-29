@@ -24,11 +24,11 @@
 import type { ImageMetadata } from 'astro';
 
 import arriere from '../assets/prototype/vue-arriere.png';
-import dessus from '../assets/prototype/vue-dessus.png';
 import interieur from '../assets/prototype/vue-interieur.png';
 import troisQuarts from '../assets/prototype/vue-trois-quarts.png';
 import { company } from '../data/entreprise';
-import { nameSentence } from '../data/faits';
+import { pricing } from '../data/tarifs';
+import { findStorage } from '../lib/tarifs/pricing';
 import type { Maybe } from '../lib/todo';
 import type { Paragraph } from './la-box';
 
@@ -52,49 +52,44 @@ export interface PrototypeDetail {
   readonly value: Maybe<string>;
 }
 
-/** Début commun à toutes les légendes : ce ne sont pas des photos. */
-const synthesis = 'Image de synthèse du prototype.';
+/**
+ * Fin commune à toutes les légendes : ce sont des images de synthèse, pas des
+ * photos. Les images viennent du modèle 3D de la box, sur le fond crème du
+ * site : recadrées sur la box, leurs bords fondus dans ce crème.
+ */
+const synthesis = ' Visuel non contractuel.';
+
+/** Capacité de stockage incluse (src/data/tarifs.ts). */
+const includedStorageLabel = findStorage(pricing, pricing.includedStorage).label;
 
 export const prototypeViews = {
   troisQuarts: {
     image: troisQuarts,
     backdropAtTopAndBottom: true,
-    alt: 'Un boîtier blanc perlé aux angles arrondis, vu de trois quarts, avec un bouton rond et un petit point sur le petit côté.',
-    title: 'Vue de trois quarts',
+    alt: 'Un boîtier crème aux angles arrondis, vu de trois quarts, posé sur un socle brun. Sur le dessus, le kanji 箱 en relief ; sur la face avant, le mot HAKO ; sur le côté, des fentes d’aération et un bouton.',
+    title: 'De trois quarts',
     caption: [
-      synthesis,
-      ' Sur le couvercle, le kanji ',
+      'Le kanji ',
       { ja: company.kanji },
-      ' en relief. Sous le boîtier, le socle brun foncé.',
+      ' sur le dessus, le mot HAKO sur la face avant.',
+      synthesis,
     ],
   },
   arriere: {
     image: arriere,
     backdropAtTopAndBottom: true,
-    alt: 'Le boîtier vu de l’autre côté. Sur la grande face, deux longues fentes horizontales et trois petites ouvertures carrées ; sur la petite face, trois grandes ouvertures rectangulaires.',
-    title: 'Vue arrière',
-    caption: [synthesis, ' Les fentes d’aération et les ouvertures pour brancher les câbles.'],
-  },
-  dessus: {
-    image: dessus,
-    backdropAtTopAndBottom: false,
-    alt: 'Le couvercle vu de dessus : un rectangle blanc perlé aux angles arrondis.',
-    title: 'Vue de dessus',
-    caption: [
-      synthesis,
-      ' Au centre du couvercle, le kanji ',
-      { ja: company.kanji },
-      ', qui veut dire « boîte » en japonais.',
-    ],
+    alt: 'Le boîtier vu de dos. Sur la petite face, trois grandes ouvertures pour les prises ; sur la grande face, des fentes d’aération et de petites ouvertures.',
+    title: 'De dos',
+    caption: ['Les prises et les fentes d’aération.', synthesis],
   },
   interieur: {
     image: interieur,
     backdropAtTopAndBottom: true,
-    alt: 'Le boîtier en transparence : à l’intérieur, deux cartes vertes empilées, avec des blocs gris pour les prises à une extrémité et le long d’un côté.',
-    title: 'Vue en transparence',
+    alt: 'Le boîtier ouvert sur le côté : à l’intérieur, une carte verte surmontée d’un refroidisseur, posée au-dessus d’une carte noire, sur le socle brun.',
+    title: 'À l’intérieur',
     caption: [
+      `Le petit ordinateur et son ventilateur, au-dessus du disque de ${includedStorageLabel}.`,
       synthesis,
-      ' À l’intérieur, la carte Raspberry Pi 5, le petit ordinateur de la box, posée au-dessus de la petite carte qui porte le disque de stockage.',
     ],
   },
 } as const satisfies Record<string, PrototypeView>;
@@ -102,38 +97,26 @@ export const prototypeViews = {
 export const prototype = {
   /** Section de la page « La box ». */
   gallery: {
-    id: 'prototype',
-    title: 'Le prototype, en images',
+    id: 'en-images',
+    title: 'La box, sous tous les angles',
     intro:
-      'Voici le prototype de la box, tel que nous l’avons dessiné en 3D. Ce sont des images de synthèse, pas des photos, et quelques détails peuvent encore changer.',
-    views: [
-      prototypeViews.troisQuarts,
-      prototypeViews.arriere,
-      prototypeViews.dessus,
-      prototypeViews.interieur,
-    ],
+      'Une coque crème aux angles doux, posée sur un socle brun. Discrète à côté de votre box internet.',
+    views: [prototypeViews.troisQuarts, prototypeViews.arriere, prototypeViews.interieur],
     /** Les finitions choisies par l'équipe. */
     details: [
-      { label: 'Teinte du boîtier', value: 'Blanc perlé (référence de couleur RAL 1013)' },
+      { label: 'Teinte du boîtier', value: 'Blanc perlé (référence de couleur RAL 1013)' },
       { label: 'Socle', value: 'Brun foncé, imprimé en 3D dans une matière qui contient du bois' },
     ] satisfies readonly PrototypeDetail[],
   },
 
   /**
-   * Image d'ouverture de l'accueil. Sa légende ne décrit pas l'image : le
-   * texte de remplacement (alt) dit donc tout ce qui se voit. La légende
-   * reprend la phrase qui explique le nom, la même que sur la page Notre
-   * engagement (nameSentence, src/data/faits.ts) : le kanji se voit sur le
-   * couvercle.
+   * Image d'ouverture de l'accueil, sur toute la largeur. Sa légende dit
+   * seulement que c'est un visuel : le texte de remplacement (alt) dit tout
+   * ce qui se voit.
    */
   hero: {
     view: prototypeViews.troisQuarts,
-    alt: 'Un boîtier blanc perlé aux angles arrondis, vu de trois quarts, avec le kanji du logo en relief sur le couvercle, posé sur un socle brun foncé.',
-    caption: [
-      'Le prototype de la box, en image de synthèse. ',
-      nameSentence.before,
-      { ja: nameSentence.kanji },
-      nameSentence.after,
-    ] satisfies Paragraph,
+    alt: 'La box HAKO : un boîtier crème aux angles arrondis, posé sur un socle brun, avec le kanji 箱 en relief sur le dessus et le mot HAKO sur la face avant.',
+    caption: ['Visuel non contractuel.'] satisfies Paragraph,
   },
 } as const;

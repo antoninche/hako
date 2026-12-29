@@ -657,6 +657,16 @@ export function buildProceduralModel(config: ModelConfig): Group {
   ] as const) {
     openings.push({ side: 2, u: [-mm(23), c.width / 2 - radius - mm(2)], v });
   }
+  // Face droite (+x, côté 3, u = z) : six fentes verticales devant le bouton,
+  // comme sur la coque retenue le 26/12/2026.
+  for (let index = 0; index < 6; index += 1) {
+    const centre = -mm(6) + index * mm(3.6);
+    openings.push({
+      side: 3,
+      u: [centre - mm(0.8), centre + mm(0.8)],
+      v: [mm(6), wallTop - mm(4)],
+    });
+  }
   const shell = buildShell({
     rect,
     height: c.lidHeight,

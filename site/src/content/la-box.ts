@@ -22,7 +22,7 @@ import { boxAddress } from '../data/installation';
 import { routes, type NavLink } from '../data/navigation';
 import { pricing } from '../data/tarifs';
 import { formatList } from '../lib/format';
-import { isTodo, type Maybe } from '../lib/todo';
+import type { Maybe } from '../lib/todo';
 
 /** Un mot en japonais (le kanji du logo), lu avec la bonne langue par les lecteurs d'écran. */
 export interface Japanese {
@@ -97,24 +97,6 @@ const storageOptions = formatList(
   'or',
 );
 
-/* ---------- Recette du système de la box ---------- */
-
-/**
- * Adresse du dépôt public de la recette : le dossier hakos/ du dépôt
- * antoninche/hako (décision du 14/11). Le lien et la phrase qui l'annonce
- * en dépendent.
- */
-const recipeLink: Maybe<string> = 'https://github.com/antoninche/hako/tree/main/hakos';
-
-/**
- * Dernière version publiée de HakOS : l'image à graver sur le SSD et ses
- * sommes SHA-256, dans les releases du dépôt antoninche/hako.
- */
-const downloadLink = {
-  label: 'Télécharger HakOS',
-  href: 'https://github.com/antoninche/hako/releases/latest',
-} as const satisfies Link;
-
 /* ---------- Page ---------- */
 
 export const laBox = {
@@ -151,7 +133,7 @@ export const laBox = {
       'La box en vue éclatée, de haut en bas : la coque blanc perlé, avec le kanji du logo sur le dessus et le mot HAKO sur la face avant ; le ventilateur ; la carte Raspberry Pi 5 ; le disque SSD sur sa petite carte ; puis le socle brun foncé.',
     parts: [
       {
-        name: 'Un Raspberry Pi 5, 8 Go',
+        name: 'Un Raspberry Pi 5, 8 Go',
         text: [
           [
             'Le cerveau de la box : un petit ordinateur complet, sur une seule carte, avec 8 Go de mémoire vive (la mémoire de travail de l’ordinateur).',
@@ -184,16 +166,14 @@ export const laBox = {
           [
             'Un boîtier sobre, imprimé en 3D et posé sur un socle brun foncé. Sur le couvercle, le kanji ',
             { ja: company.kanji },
-            ' (un caractère japonais) en relief ; sur un côté, le mot HAKO.',
+            ' (un caractère japonais) en relief ; sur la face avant, le mot HAKO.',
           ],
         ],
       },
       {
         name: 'Le branchement',
         text: [
-          [
-            'La box se branche à votre box internet par un câble réseau (Ethernet). Le Wi-Fi reste possible si le câble n’est pas pratique chez vous.',
-          ],
+          ['La box se branche à votre box internet par un câble réseau (Ethernet).'],
           [
             'Son alimentation est fournie avec la box. Le câble réseau ne l’est pas : si la box vous est envoyée, prévoyez-en un, assez long pour aller jusqu’à votre box internet.',
           ],
@@ -233,7 +213,7 @@ export const laBox = {
               [
                 'Vos documents et vos fichiers, rangés en dossiers. C’est une alternative libre à Google Drive ou à Dropbox.',
               ],
-              ['Avec Hako Pro, il gère aussi l’agenda et les contacts partagés de l’équipe.'],
+              ['Avec Hako Pro, il gérera aussi l’agenda et les contacts partagés de l’équipe.'],
             ],
             license: 'GNU AGPL v3 ou version ultérieure',
             links: [{ label: 'Site officiel de Nextcloud', href: 'https://nextcloud.com/fr/' }],
@@ -284,7 +264,7 @@ export const laBox = {
             role: 'Rangement des logiciels',
             text: [
               [
-                'Chaque logiciel de la box tourne dans son propre compartiment, appelé « conteneur », séparé des autres. On peut ainsi mettre à jour l’un sans toucher aux autres.',
+                'Chaque logiciel de la box tourne dans son propre compartiment, appelé « conteneur », séparé des autres : un problème dans l’un risque moins de toucher les autres.',
               ],
             ],
             license: 'Apache 2.0',
@@ -335,21 +315,15 @@ export const laBox = {
       title: 'La recette de la box',
       text: [
         'Le système de la box est fabriqué à partir d’une recette : la liste exacte des logiciels et des réglages que nous installons. ',
-        // Cette phrase suit l'adresse du dépôt : elle change toute seule une fois l'adresse renseignée.
-        isTodo(recipeLink)
-          ? 'Nous la publierons, pour que chacun puisse la relire.'
-          : 'Elle est publiée : chacun peut la relire.',
+        'Elle est publique, pour que chacun puisse la relire.',
       ] satisfies Paragraph,
-      linkLabel: 'Dépôt de la recette',
-      link: recipeLink,
-      download: downloadLink,
     },
   },
 
   limits: {
     id: 'limites',
     title: 'Les limites de la box',
-    lead: 'Quatre points à connaître avant de commander.',
+    lead: 'Cinq points à connaître.',
     items: [
       {
         id: 'pas-tout-libre',
@@ -378,7 +352,7 @@ export const laBox = {
       },
       {
         id: 'copie-de-secours',
-        title: 'Pas encore de copie de secours',
+        title: 'Pas de copie de secours au lancement',
         text: [[...backupCopy.sentence, ' ', backupCopy.advice]],
       },
       {
@@ -387,6 +361,15 @@ export const laBox = {
         text: [
           [
             'Les échanges entre vos appareils et la box ne sont pas chiffrés. Ils ne quittent pas votre maison, mais la box ne convient pas à un réseau partagé avec d’autres logements (résidence, Wi-Fi d’immeuble) : quelqu’un sur ce réseau pourrait les lire.',
+          ],
+        ],
+      },
+      {
+        id: 'disque',
+        title: 'Un disque non chiffré',
+        text: [
+          [
+            'Le disque de la box n’est pas chiffré : une personne qui l’emporterait pourrait lire vos photos et vos fichiers. Gardez la box dans un endroit sûr de la maison.',
           ],
         ],
       },

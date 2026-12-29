@@ -5,7 +5,7 @@
  * arrêtée, réponse inattendue, ou HAKO installée (l'écran de tous les jours,
  * une fois la première installation faite). L'installation déjà en cours a
  * son propre composant, avec son formulaire (ElsewhereScreen.astro). Même dessin que la
- * fin du guide et la confirmation de commande (bloc sable, grand symbole,
+ * fin du guide (bloc sable, grand symbole,
  * titre) : ce qui se passe, « Que faire », puis le bouton principal
  * (« Réessayer », « Recharger la page »). Une HAKO installée montre à la
  * place « Mes photos » et « Mes fichiers ».
@@ -15,7 +15,7 @@
  * Textes : src/content/assistant.ts, clé states.
  */
 import AppButtons from './AppButtons.astro';
-import Glyph from '../commande/Glyph.astro';
+import Glyph from '../Glyph.astro';
 import GuideText from '../installation/GuideText.astro';
 import Icon, { type UiIconName } from '../Icon.astro';
 import { assistant, type StateScreen } from '../../content/assistant';
@@ -31,7 +31,7 @@ const screen: StateScreen = assistant.states[state];
 const anchor = viewAnchor(state);
 const titleId = `${anchor}-titre`;
 
-/** Symbole de chaque écran ; la HAKO installée a la coche du guide et de la commande (Glyph). */
+/** Symbole de chaque écran ; la HAKO installée a la coche de la fin du guide (Glyph). */
 const icons = {
   preparing: 'clock',
   unreachable: 'wifi',

@@ -1,31 +1,33 @@
 ---
 /**
- * a. Ouverture de l’accueil : accroche (h1), promesse, deux boutons, une ligne
- * vers le guide d’installation, qui servira bientôt hors de notre zone, et quatre
- * repères. Le texte vient en premier dans la page : il s’affiche tout de suite,
- * sans attendre d’image. À côté (dessous sur téléphone), la box vue de trois
- * quarts, en image de synthèse du prototype, sur le fond « pierre » de ses
- * rendus (PrototypeFigure). C’est la seule image chargée en priorité. Sa
- * légende reprend la phrase qui explique le nom (src/content/prototype.ts).
+ * a. Ouverture de l’accueil : l’étiquette « Bientôt », l’accroche (h1), une
+ * phrase, deux boutons et ce que l’inscription engage. À côté (sur téléphone
+ * et tablette, tout centré, juste sous le titre), la box en grand, sur le fond crème du
+ * site (ses images ont exactement ce fond), puis quatre repères. Le texte vient en premier dans la page : il s’affiche
+ * tout de suite, sans attendre l’image, seule image chargée en priorité.
+ * Textes : src/content/accueil.ts (hero) et src/content/prototype.ts (image).
  */
 import PrototypeFigure from '../prototype/PrototypeFigure.astro';
-import Text from '../texte/Text.astro';
-import TextLink from '../texte/TextLink.astro';
+import SoonBadge from '../SoonBadge.astro';
 import RichText from './RichText.astro';
 import { hero } from '../../content/accueil';
 import { prototype } from '../../content/prototype';
 import { company } from '../../data/entreprise';
+import { launch } from '../../data/faits';
 ---
 
 <section class="hero" aria-labelledby="titre-accueil">
-  <div class="container hero__grid">
+  <div class="container hero__inner">
     <div class="hero__text">
-      <p class="kicker hero__kicker">{hero.kicker}</p>
+      <p class="hero__kicker">
+        <SoonBadge label={launch.label} />
+        <span class="kicker">{hero.kicker}</span>
+      </p>
       <h1 id="titre-accueil" class="hero__title">
         <RichText text={company.headline} />
       </h1>
-      <p class="hero__promise">
-        <RichText text={company.promise} />
+      <p class="hero__lead">
+        <RichText text={hero.lead} />
       </p>
       <div class="hero__actions">
         <a class="btn btn--primary hero__btn" href={hero.primary.href}>
@@ -35,62 +37,69 @@ import { company } from '../../data/entreprise';
           {hero.secondary.label}
         </a>
       </div>
-      <p class="hero__received">
-        <Text text={hero.received.text} /> <TextLink link={hero.received.link} arrow />
-      </p>
-      <ul class="hero__highlights" aria-label={hero.highlightsLabel}>
-        {hero.highlights.map((item) => (
-          <li class="hero__highlight">
-            <svg
-              class="hero__check"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="m5 12.5 4.5 4.5L19 7.5" />
-            </svg>
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
+      <p class="hero__note">{hero.note}</p>
     </div>
 
     <PrototypeFigure
       view={prototype.hero.view}
       alt={prototype.hero.alt}
       caption={prototype.hero.caption}
-      sizes="(min-width: 77rem) 29rem, (min-width: 60rem) calc(38.8vw - 0.5rem), (min-width: 40rem) 36rem, calc(95.2vw - 1.2rem)"
+      sizes="(min-width: 77rem) 33rem, (min-width: 60rem) 44vw, calc(95.2vw - 1.2rem)"
       priority
-      float
       class="hero-visual"
     />
+
+    <ul class="hero__highlights" aria-label={hero.highlightsLabel}>
+      {hero.highlights.map((item) => (
+        <li class="hero__highlight">
+          <svg
+            class="hero__check"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="m5 12.5 4.5 4.5L19 7.5" />
+          </svg>
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
   </div>
 </section>
 
 <style>
   .hero {
-    padding-block: clamp(2.5rem, 1.25rem + 5vw, 6rem) var(--space-section);
+    padding-block: clamp(2.5rem, 1.5rem + 4vw, 5rem) var(--space-section);
   }
 
-  .hero__grid {
+  .hero__inner {
     display: grid;
-    gap: var(--space-2xl);
-    align-items: center;
+    justify-items: center;
+    gap: var(--space-xl);
+    text-align: center;
   }
 
-  /* Le style du surtitre vient de la classe .kicker du site. */
+  .hero__text {
+    display: grid;
+    justify-items: center;
+  }
+
   .hero__kicker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
     margin: 0;
-    text-wrap: balance;
   }
 
   .hero__title {
-    max-inline-size: 12ch;
+    max-inline-size: 16ch;
     margin: var(--space-s) 0 0;
     font-family: var(--font-display);
     font-size: var(--step-5);
@@ -101,28 +110,21 @@ import { company } from '../../data/entreprise';
     text-wrap: balance;
   }
 
-  .hero__promise {
-    max-inline-size: 34ch;
+  .hero__lead {
+    max-inline-size: 38ch;
     margin: var(--space-m) 0 0;
     font-size: var(--step-1);
     line-height: 1.5;
     color: var(--text-muted);
-    text-wrap: pretty;
+    text-wrap: balance;
   }
 
   .hero__actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: var(--space-s);
     margin-block-start: var(--space-xl);
-  }
-
-  /* Le guide d’installation, pour bientôt : une ligne sous les boutons, avec le
-     lien « pour aller plus loin » du site (TextLink), comme sur la page
-     Tutoriels. */
-  .hero__received {
-    margin: var(--space-s) 0 0;
-    color: var(--text-muted);
   }
 
   /* Sur petit écran, les deux boutons se partagent la ligne. */
@@ -130,15 +132,32 @@ import { company } from '../../data/entreprise';
     flex: 1 1 auto;
   }
 
-  /* Deux colonnes dès qu'il y a la place, une seule sur les plus petits écrans. */
+  .hero__note {
+    margin: var(--space-s) 0 0;
+    font-size: var(--step--1);
+    color: var(--text-muted);
+  }
+
+  /* La box en grand : la légende (« Visuel non contractuel ») reste discrète. */
+  .hero__inner :global(.hero-visual) {
+    inline-size: min(100%, 56rem);
+  }
+
+  .hero__inner :global(.hero-visual figcaption) {
+    justify-self: center;
+    font-size: var(--step--1);
+  }
+
   .hero__highlights {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-    gap: var(--space-xs) var(--space-m);
-    margin: var(--space-xl) 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-xs) var(--space-xl);
+    margin: 0;
     padding: var(--space-m) 0 0;
     list-style: none;
     border-block-start: var(--rule-width) solid var(--line);
+    inline-size: min(100%, 56rem);
   }
 
   .hero__highlight {
@@ -165,39 +184,83 @@ import { company } from '../../data/entreprise';
     }
   }
 
-  @media (min-width: 40rem) {
-    /* Deux colonnes à la largeur de leur texte, sans jamais dépasser la
-       colonne de l'accroche : un repère trop long passe à la ligne. */
+  /* Téléphone et tablette : la box vient juste sous le titre, avant la phrase
+     et les boutons, pour se voir dès l'arrivée. Le bloc de texte s'efface
+     (display: contents) : ses éléments se rangent dans la grille. */
+  @media (max-width: 59.99rem) {
+    .hero__inner {
+      gap: 0;
+    }
+
+    .hero__text {
+      display: contents;
+    }
+
+    .hero__title {
+      order: 1;
+    }
+
+    .hero__inner :global(.hero-visual) {
+      order: 2;
+      margin-block-start: var(--space-l);
+    }
+
+    .hero__lead {
+      order: 3;
+    }
+
+    .hero__actions {
+      order: 4;
+    }
+
+    .hero__note {
+      order: 5;
+    }
+
     .hero__highlights {
-      grid-template-columns: repeat(2, minmax(0, max-content));
-      gap: var(--space-xs) var(--space-xl);
-    }
-
-    .hero__highlight {
-      text-wrap: balance;
-    }
-
-    /* Tablette : l'image reste sous le texte, sans dépasser 36rem de large,
-       centrée (sinon un quart vide à droite). Plus large, elle remplit sa
-       colonne : le centrage n'y change rien. */
-    .hero__grid :global(.hero-visual) {
-      inline-size: min(100%, 36rem);
-      justify-self: center;
+      order: 6;
+      margin-block-start: var(--space-xl);
     }
   }
 
+  /* Grand écran : le texte à gauche, la box à droite, visibles ensemble dès
+     l'arrivée. Si la grille change, recalculez l'attribut sizes de l'image. */
   @media (min-width: 60rem) {
-    .hero__grid {
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-      gap: clamp(3rem, 6vw, 6rem);
+    .hero__inner {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      align-items: center;
+      justify-items: stretch;
+      column-gap: var(--space-xl);
+      text-align: start;
     }
 
-    /* Grand écran : à côté du texte, un panneau carré, la box au milieu.
-       Si la grille change, recalculez l'attribut sizes de l'image. */
-    .hero__grid :global(.hero-visual) {
-      --prototype-panel-ratio: 1;
+    .hero__text {
+      justify-items: start;
+    }
 
+    .hero__title {
+      max-inline-size: none;
+      font-size: var(--step-4);
+    }
+
+    .hero__kicker,
+    .hero__actions {
+      justify-content: flex-start;
+    }
+
+    .hero__inner :global(.hero-visual) {
       inline-size: 100%;
+    }
+
+    .hero__highlights {
+      grid-column: 1 / -1;
+      justify-self: center;
+      inline-size: 100%;
+      justify-content: space-between;
+    }
+
+    .hero__highlight {
+      white-space: nowrap;
     }
   }
 </style>

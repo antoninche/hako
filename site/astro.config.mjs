@@ -42,6 +42,22 @@ export default defineConfig({
         access: 'public',
         default: true,
       }),
+      // true : chaque page envoie son adresse au compteur de visites du site
+      // (POST /api/vue, sans cookie ni identifiant). Seulement pour la
+      // version servie par le Worker (service/), qui reçoit ces envois.
+      PUBLIC_COMPTEUR_VISITES: envField.boolean({
+        context: 'client',
+        access: 'public',
+        default: false,
+      }),
+      // false : les pages /bientot/ montrent « écrivez-nous » à la place du
+      // formulaire. Pour une version sans service /api/ (GitHub Pages), où
+      // une inscription serait perdue.
+      PUBLIC_LISTE_ATTENTE: envField.boolean({
+        context: 'client',
+        access: 'public',
+        default: true,
+      }),
     },
   },
   vite: {

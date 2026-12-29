@@ -1,0 +1,9 @@
+---
+/**
+ * Se désinscrire (/bientot/desinscription/#t=…), depuis le lien d'un e-mail.
+ */
+import TokenAction from '../../../components/liste/TokenAction.astro';
+import { waitlistPages } from '../../../content/bientot.ts';
+---
+
+<TokenAction action="/api/desinscription" copy={waitlistPages.unsubscribe} success="unsubscribed" />

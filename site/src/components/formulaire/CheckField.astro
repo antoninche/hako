@@ -1,0 +1,101 @@
+---
+/**
+ * Case à cocher, obligatoire ou non, avec son message d'erreur et, s'il y en
+ * a un, un lien pour lire le texte concerné. Toute la rangée coche la case.
+ * Une case facultative ne porte pas « (facultatif) » : elle reste décochée.
+ *
+ *   <CheckField name="accord" id="accord" copy={…} rule={…} labels={…} />
+ */
+import FieldError from './FieldError.astro';
+import { messageAttributes, type FieldCopy, type FormLabels } from './types.ts';
+
+interface Props {
+  name: string;
+  id: string;
+  copy: FieldCopy;
+  rule: { readonly required: boolean };
+  labels: FormLabels;
+}
+
+const { name, id, copy, rule, labels } = Astro.props;
+---
+
+<div class="check">
+  <FieldError id={id} prefix={labels.errorPrefix} />
+  <div class="check__row">
+    <input
+      class="check__input"
+      type="checkbox"
+      id={id}
+      name={name}
+      value="oui"
+      required={rule.required}
+      data-field={name}
+      data-describedby=""
+      {...messageAttributes(copy.messages)}
+    />
+    <label class="check__label" for={id}>
+      {copy.label}
+    </label>
+  </div>
+  {copy.link && (
+    <p class="check__more">
+      <a href={copy.link.href}>{copy.link.label}</a>
+    </p>
+  )}
+</div>
+
+<style>
+  .check {
+    display: grid;
+    gap: var(--space-2xs);
+  }
+
+  /* Toute la rangée coche la case : une cible d'au moins 44 px de haut, sur
+     toute la largeur, même quand l'intitulé tient sur une ligne. */
+  .check__row {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--space-xs);
+    align-items: start;
+    min-block-size: var(--target-min);
+    padding-block: var(--space-2xs);
+  }
+
+  /* Au-dessus de la zone cliquable de l'intitulé, pour rester cliquable elle-même. */
+  .check__input {
+    position: relative;
+    z-index: 1;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    margin: 0.1rem 0 0;
+    accent-color: var(--text);
+  }
+
+  .check__label {
+    cursor: pointer;
+  }
+
+  .check__label::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .check__more {
+    margin: 0;
+    padding-inline-start: calc(1.5rem + var(--space-xs));
+    font-size: var(--step--1);
+  }
+
+  .check__input[aria-invalid='true'] {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+
+  .check__input:focus-visible {
+    outline: var(--focus-width) solid var(--focus);
+    outline-offset: var(--focus-offset);
+  }
+</style>

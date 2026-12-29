@@ -6,8 +6,8 @@
  * Avec JavaScript, un formulaire : une ligne par personne (gabarit
  * <template>), « Ajouter une personne », « Retirer », l'identifiant de chaque
  * personne sous son prénom (et pourquoi il a reçu un chiffre), et les
- * erreurs reliées à chaque champ, résumées en haut comme dans le formulaire
- * de commande. Revenu ici une fois les mots de passe créés, un encadré
+ * erreurs reliées à chaque champ, résumées en haut comme dans les formulaires
+ * de la liste d'attente. Revenu ici une fois les mots de passe créés, un encadré
  * prévient : des prénoms modifiés, et la fiche est à refaire. Le script lit tous ses textes
  * dans les attributs data-* de ce composant (assistant-ui.ts).
  * Sans JavaScript, à la place du formulaire : des prénoms d'exemple, en
@@ -16,7 +16,7 @@
  * règles des prénoms : src/lib/assistant/household.ts.
  */
 import DemoNote from './DemoNote.astro';
-import Glyph from '../commande/Glyph.astro';
+import Glyph from '../Glyph.astro';
 import GuideNote from '../installation/GuideNote.astro';
 import GuideText from '../installation/GuideText.astro';
 import Icon from '../Icon.astro';
@@ -214,7 +214,7 @@ const exampleLogins = assignLogins(EXAMPLE_FIRST_NAMES, LOGIN_DOMAIN);
     gap: var(--space-l);
   }
 
-  /* ---------- Résumé des erreurs (comme le formulaire de commande) ---------- */
+  /* ---------- Résumé des erreurs (comme la liste d'attente) ---------- */
   .error-summary {
     padding: var(--space-m);
     border: 2px solid var(--link);

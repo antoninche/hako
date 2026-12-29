@@ -12,10 +12,11 @@ import '../styles/fonts.css';
 import '../styles/tokens.css';
 import '../styles/global.css';
 
-import { PUBLIC_SHOW_TODOS } from 'astro:env/client';
+import { PUBLIC_COMPTEUR_VISITES, PUBLIC_SHOW_TODOS } from 'astro:env/client';
 import Footer from '../components/Footer.astro';
 import FontPreloads from '../components/FontPreloads.astro';
 import Header from '../components/Header.astro';
+import VisitCounter from '../components/VisitCounter.astro';
 import { company } from '../data/entreprise';
 import { frenchTypography } from '../lib/typography';
 
@@ -28,9 +29,14 @@ interface Props {
   noindex?: boolean;
   /** Fond de la page : crème par défaut. */
   surface?: 'creme' | 'sable' | 'chocolat';
+  /**
+   * false : la page n'envoie rien au compteur de visites (la démonstration de
+   * l'installation, qui interdit toute connexion).
+   */
+  countVisit?: boolean;
 }
 
-const { title, description, noindex = false, surface = 'creme' } = Astro.props;
+const { title, description, noindex = false, surface = 'creme', countVisit = true } = Astro.props;
 
 // « Page · HAKO » ; l'accueil reprend l'accroche : « HAKO · Vos souvenirs… ».
 const fullTitle = title
@@ -95,5 +101,6 @@ const shareImageAlt = frenchTypography(
       <slot />
     </main>
     <Footer />
+    {PUBLIC_COMPTEUR_VISITES && countVisit && <VisitCounter />}
   </body>
 </html>
