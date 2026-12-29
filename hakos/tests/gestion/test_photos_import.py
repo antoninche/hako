@@ -344,6 +344,16 @@ class Rangement(unittest.TestCase):
         self.assertIn('photos rangées depuis un disque', historique)
         self.assertNotIn('Marc', historique)
 
+    def test_export_du_meme_disque_laisse_au_demenageur(self):
+        # La carte porte aussi un Takeout décompressé et un dossier d'Apple : le rangement ordinaire
+        # ne prend que les 3 photos du DCIM, sans les dates ni la corbeille de l'export.
+        ecrire(self.carte / 'Takeout' / 'Google Photos' / 'Corbeille' / 'jetee.jpg', b'jetee')
+        ecrire(self.carte / 'Takeout' / 'Google Photos' / 'Photos from 2023' / 'g.jpg', b'g')
+        ecrire(self.carte / 'Apple' / 'Photos' / 'Photo Details.csv', b'imgName,deleted\na.jpg,no\n')
+        ecrire(self.carte / 'Apple' / 'Photos' / 'a.jpg', b'a')
+        fin = self.ranger()
+        self.assertEqual(fin['nombres']['envoyees'], 3)
+
     def test_aucune_photo(self):
         vide = Path(self.dossier.name) / 'vide'
         ecrire(vide / 'notes.txt')

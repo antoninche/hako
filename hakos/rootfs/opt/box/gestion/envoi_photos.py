@@ -149,10 +149,15 @@ def date_iso(secondes):
         return datetime.fromtimestamp(0, timezone.utc).isoformat(timespec='milliseconds')
 
 
-def tete_multipart(borne, nom, date):
-    """Début du corps : les champs, puis l'en-tête de la partie du fichier (octets)."""
+def tete_multipart(borne, nom, date, plus=(), date_modif=None):
+    """Début du corps : les champs, puis l'en-tête de la partie du fichier (octets).
+
+    plus : champs de plus [(nom, valeur texte)], par exemple isFavorite ou visibility (déménageur) ;
+    date_modif : fileModifiedAt, si elle n'est pas la date de création.
+    """
     morceaux = []
-    for champ, valeur in (('fileCreatedAt', date), ('fileModifiedAt', date), ('filename', nom)):
+    champs = (('fileCreatedAt', date), ('fileModifiedAt', date_modif or date), ('filename', nom)) + tuple(plus)
+    for champ, valeur in champs:
         morceaux.append(f'--{borne}\r\nContent-Disposition: form-data; name="{champ}"\r\n\r\n'.encode()
                         + valeur.replace('\r', '_').replace('\n', '_').encode('utf-8', 'replace') + b'\r\n')
     morceaux.append(f'--{borne}\r\nContent-Disposition: form-data; name="assetData"; '
@@ -181,10 +186,11 @@ def lire_reponse(code, corps):
 
 # Disques ---------------------------------------------------------------------------------------------
 
-def lister_medias(racine, arret=None):
+def lister_medias(racine, arret=None, ignorer=None):
     """Photos et vidéos sous racine (Path), triées par chemin ; aucun lien symbolique suivi.
 
-    Un dossier qui ne se lit pas est sauté. Lève Interruption si arret() devient vrai.
+    Un dossier qui ne se lit pas est sauté, comme un dossier pour lequel ignorer(chemin, nom) est vrai.
+    Lève Interruption si arret() devient vrai.
     """
     arret = arret or (lambda: False)
     trouves, pile, lues = [], [str(racine)], 0
@@ -205,7 +211,7 @@ def lister_medias(racine, arret=None):
                 if entree.is_symlink():
                     continue
                 if entree.is_dir(follow_symlinks=False):
-                    if not dossier_ignore(entree.name):
+                    if not dossier_ignore(entree.name) and not (ignorer and ignorer(entree.path, entree.name)):
                         pile.append(entree.path)
                 elif entree.is_file(follow_symlinks=False) and est_media(entree.name):
                     trouves.append(entree.path)
@@ -214,9 +220,9 @@ def lister_medias(racine, arret=None):
     return [Path(chemin) for chemin in sorted(trouves)]
 
 
-def compter_medias(racine, arret=None):
+def compter_medias(racine, arret=None, ignorer=None):
     """(photos, vidéos) sous racine, mêmes règles que lister_medias."""
-    fichiers = lister_medias(racine, arret)
+    fichiers = lister_medias(racine, arret, ignorer)
     videos = sum(1 for chemin in fichiers if est_video(chemin.name))
     return len(fichiers) - videos, videos
 
@@ -264,9 +270,19 @@ def _lire(descripteur):
 
 def _envoyer_un(cle, descripteur, mesure, nom, empreinte, base, delai):
     """POST /api/assets en flux ; rend (code, données). Echec si Immich ne répond pas."""
-    adresse = urllib.parse.urlsplit(base)
+    return poster(cle, lambda: _lire(descripteur), mesure.st_size, nom, empreinte, date_iso(mesure.st_mtime),
+                  base, delai)
+
+
+def poster(cle, lire, taille, nom, empreinte, date, base=None, delai=DELAI_ENVOI, plus=(), date_modif=None):
+    """POST /api/assets d'un fichier de taille connue, lu par lire() (morceau d'octets, b'' à la fin).
+
+    Rend (code, données) ; Echec si Immich ne répond pas ; _Illisible si lire() échoue (OSError ou
+    _Illisible) ou si le fichier ne fait pas la taille annoncée. date (et date_modif) en ISO 8601.
+    """
+    adresse = urllib.parse.urlsplit(base or BASE)
     borne = f'hakos{secrets.token_hex(16)}'
-    tete = tete_multipart(borne, nom, date_iso(mesure.st_mtime))
+    tete = tete_multipart(borne, nom, date, plus, date_modif)
     fin = fin_multipart(borne)
     connexion = http.client.HTTPConnection(adresse.hostname, adresse.port or 80, timeout=delai)
     try:
@@ -274,15 +290,23 @@ def _envoyer_un(cle, descripteur, mesure, nom, empreinte, base, delai):
         for entete, valeur in (('Accept', 'application/json'), ('x-api-key', cle),
                                ('x-immich-checksum', empreinte),
                                ('Content-Type', f'multipart/form-data; boundary={borne}'),
-                               ('Content-Length', str(len(tete) + mesure.st_size + len(fin)))):
+                               ('Content-Length', str(len(tete) + taille + len(fin)))):
             connexion.putheader(entete, valeur)
         connexion.endheaders()
         connexion.send(tete)
         envoyes = 0
-        while morceau := _lire(descripteur):
-            connexion.send(morceau)
+        while True:
+            try:
+                morceau = lire()
+            except OSError as erreur:
+                raise _Illisible from erreur
+            if not morceau:
+                break
             envoyes += len(morceau)
-        if envoyes != mesure.st_size:
+            if envoyes > taille:
+                raise _Illisible
+            connexion.send(morceau)
+        if envoyes != taille:
             # Le fichier a changé depuis sa mesure : la longueur annoncée serait fausse.
             raise _Illisible
         connexion.send(fin)

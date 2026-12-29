@@ -50,7 +50,8 @@ RUBRIQUES = (
      'Une deuxième copie de vos photos et de vos fichiers, sur un disque à vous.'),
     ('personnes', 'Les personnes',
      'Ajouter quelqu’un, donner un nouveau mot de passe, retirer quelqu’un.'),
-    ('photos', 'Photos', 'Ranger les photos d’une carte, faire une clé souvenir, un cadre photo.'),
+    ('photos', 'Photos', 'Ranger les photos d’une carte ou de Google et d’Apple, faire une clé souvenir, un '
+     'cadre photo.'),
     ('fichiers', 'Fichiers', 'La place prise par les fichiers de chacun, et la corbeille.'),
     ('hako', 'Ma HAKO', 'Santé du disque, chaleur, éteindre, aide.'),
 )
@@ -60,6 +61,7 @@ RUBRIQUES = (
 import copie  # noqa: E402
 import personnes  # noqa: E402
 import photos_import  # noqa: E402
+import photos_demenager  # noqa: E402
 import photos_famille  # noqa: E402
 import photos_invites  # noqa: E402
 import photos_cadre  # noqa: E402
@@ -68,5 +70,5 @@ import fichiers  # noqa: E402
 import sante  # noqa: E402
 import boitier  # noqa: E402
 
-MODULES = (copie, personnes, photos_import, photos_famille, photos_invites, photos_cadre, photos_export,
-           fichiers, sante, boitier)
+MODULES = (copie, personnes, photos_import, photos_demenager, photos_famille, photos_invites, photos_cadre,
+           photos_export, fichiers, sante, boitier)

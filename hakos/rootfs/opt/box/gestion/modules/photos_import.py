@@ -54,6 +54,7 @@ import uuid
 from pathlib import Path
 
 import envoi_photos
+import exports_photos
 import personnes
 from contexte import ESPACE, Echec, Refus
 from disques import DEBRANCHE, EJECTE, OCCUPE, OUVERTURE, ErreurDisque, liste_ou_rien, sans_debranchez
@@ -149,6 +150,9 @@ def mots_disque(lecture):
 
 
 def a_des_photos(lecture):
+    """Vrai si la carte « Vous venez de brancher… » est à montrer. Les photos d'un export de Google ou
+    d'Apple, que range le déménageur (modules/photos_demenager.py), ne sont pas comptées : la carte ne
+    vient que pour les autres photos du disque."""
     if not lecture or lecture.get('ignore'):
         return False
     if lecture.get('etat') == BEAUCOUP:
@@ -161,7 +165,7 @@ def phrase_fin(resultat, prenom, quoi, consigne):
     (consigne_disque, suite_retirer)."""
     envoyees, deja = resultat.get('envoyees', 0), resultat.get('deja_la', 0)
     ratees = resultat.get('refusees', 0) + resultat.get('illisibles', 0)
-    if envoyees == 0 and deja:
+    if envoyees == 0 and deja and not ratees:
         phrase = f'Toutes ces photos étaient déjà chez {prenom}.'
     else:
         phrase = f'{envoi_photos.photos_rangees(envoyees)} chez {prenom}'
@@ -230,12 +234,25 @@ def _noter(cle, **valeurs):
         _LECTURES.setdefault(cle, {}).update(valeurs)
 
 
+def marquer_rangement(cle, **plus):
+    """Début d'un rangement : le disque passe « en rangement » ; son état d'avant est gardé."""
+    with _VERROU:
+        vue = _LECTURES.setdefault(cle, {})
+        if vue.get('etat') != RANGEMENT:
+            vue['avant'] = vue.get('etat', LUE)
+        vue.update(etat=RANGEMENT, **plus)
+
+
 def _remettre(cle):
-    """Fin d'un rangement : le disque, s'il est encore là, redevient « lu »."""
+    """Fin d'un rangement : le disque, s'il est encore là, reprend son état d'avant (« lu », ou
+    « beaucoup » pour un disque trop long à compter)."""
     with _VERROU:
         vue = _LECTURES.get(cle)
         if vue and vue.get('etat') == RANGEMENT:
-            vue['etat'] = LUE
+            vue['etat'] = vue.get('avant') or LUE
+        if vue:
+            vue.pop('demenagement', None)
+            vue.pop('avant', None)
 
 
 def oublier(cle):
@@ -297,14 +314,24 @@ def lire_disque(ctx, disque, arret, monte=os.path.ismount, horloge=time.monotoni
             raise ErreurDisque(OUVERTURE, 'lecture : point pas ouvert')
         if porte_marque_secours(point):
             return {'etat': SECOURS, 'photos': 0, 'videos': 0, 'carte': False, 'libre': None}
+        # L'export d'abord, avec son propre temps : ses dossiers sont ensuite sautés par le compte.
+        fin_export = horloge() + duree
+        trouve = reconnaitre_export(point, arret, lambda: horloge() > fin_export)
+        tout, ignorer = exports_photos.hors_rangement_ordinaire(point, trouve)
         fin = horloge() + duree
         try:
-            photos, videos = envoi_photos.compter_medias(point, lambda: arret() or horloge() > fin)
+            photos, videos = (0, 0) if tout else \
+                envoi_photos.compter_medias(point, lambda: arret() or horloge() > fin, ignorer)
             etat = LUE
         except Interruption:
             if arret():
                 raise
             photos, videos, etat = 0, 0, BEAUCOUP
+        if trouve is None:
+            # Recherche trop longue : le déménageur la refera sans limite si on le lui demande.
+            export = {'sortes': [], 'tgz': 0, 'incomplet': True}
+        else:
+            export = trouve.resume() if not (trouve.vide() and not trouve.tgz) else None
         if not monte(str(point)):
             # Un autre fil (la copie qui regarde ce disque) l'a refermé pendant le compte : le compte
             # ne vaut rien (dossier vide), le disque sera relu.
@@ -313,11 +340,25 @@ def lire_disque(ctx, disque, arret, monte=os.path.ismount, horloge=time.monotoni
             libre = ctx.disques.place(point)[1]
         except (ErreurDisque, OSError):
             libre = None
-        return {'etat': etat, 'photos': photos, 'videos': videos, 'carte': a_un_dcim(point), 'libre': libre}
+        vue = {'etat': etat, 'photos': photos, 'videos': videos, 'carte': a_un_dcim(point), 'libre': libre}
+        if export:
+            vue['export'] = export
+        return vue
     finally:
         if not deja:
             with contextlib.suppress(ErreurDisque, OSError):
                 ctx.disques.demonter(disque)
+
+
+def reconnaitre_export(point, arret, trop_long):
+    """Les exports de Google ou d'Apple posés sur le disque (exports_photos.Reconnaissance), ou None si la
+    recherche a été trop longue (trop_long()). Interruption si arret()."""
+    try:
+        return exports_photos.reconnaitre(point, lambda: arret() or trop_long())
+    except Interruption:
+        if arret():
+            raise
+        return None
 
 
 def _lancer_lecture(ctx, disque):
@@ -342,7 +383,7 @@ def _lancer_lecture(ctx, disque):
         except BaseException:
             _noter(disque.cle, etat=ILLISIBLE)
             raise
-        _noter(disque.cle, **vue)
+        _noter(disque.cle, **{'export': None, **vue})       # un export vu avant, puis retiré, est oublié
         return {'phrase': FIN_LECTURE, 'nombres': {'photos': vue['photos'], 'videos': vue['videos']}}
 
     try:
@@ -430,7 +471,8 @@ def cartes(ctx):
     if ctx.immich is None:
         return []
     montres = [(d, v) for d, v in disques_libres(ctx)
-               if a_des_photos(v) or (v or {}).get('etat') in (A_LIRE, EN_COURS, RANGEMENT)]
+               if a_des_photos(v) or (v or {}).get('etat') in (A_LIRE, EN_COURS)
+               or ((v or {}).get('etat') == RANGEMENT and not (v or {}).get('demenagement'))]
     if not montres:
         return []
     try:
@@ -558,7 +600,7 @@ def agir(ctx, carte, action, element, champs):
         finally:
             _remettre(disque.cle)
 
-    _noter(disque.cle, etat=RANGEMENT)
+    marquer_rangement(disque.cle)
     try:
         ctx.travaux.lancer(SORTE, TITRE_RANGEMENT, fonction, debrancher=f'Ne débranchez pas {quoi}.')
     except BaseException:
@@ -592,7 +634,10 @@ def ranger(ctx, disque, id_compte, prenom, quoi, avancement, arret, monte=os.pat
             raise Refus(409, 'disque', OUVERTURE)
         if porte_marque_secours(point):
             raise Refus(409, 'secours', MESSAGE_SECOURS)
-        fichiers = envoi_photos.lister_medias(point, arret)
+        # Un export de Google ou d'Apple sur le même disque reste au déménageur (dates, albums, corbeille).
+        tout, ignorer = exports_photos.hors_rangement_ordinaire(
+            point, reconnaitre_export(point, arret, lambda: False))
+        fichiers = [] if tout else envoi_photos.lister_medias(point, arret, ignorer)
 
         def arret_ou_parti():
             # Disque arraché ou refermé : sans cela, chaque fichier restant serait compté « illisible »

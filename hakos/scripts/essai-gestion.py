@@ -7,7 +7,7 @@ photos d'essai et branche des disques d'essai (images dans un dossier temporaire
 losetup). Jamais sur la box d'une famille ; regraver la box après l'essai.
 
 Ce qui est vérifié, par l'API de la page (http://127.0.0.1/api/gestion/, comme la page) :
- 1. session : mot de passe faux refusé, bon mot de passe accepté, cinq rubriques et dix modules ;
+ 1. session : mot de passe faux refusé, bon mot de passe accepté, cinq rubriques et onze modules ;
     sans session, l'accueil ne montre aucun prénom ;
  2. personnes : ajout (comptes d'Immich et de Nextcloud), nouveau mot de passe (l'ancien est refusé),
     retrait (connexion refusée aux deux, carte « À faire » sans prénom), puis annulation ;
@@ -18,14 +18,22 @@ Ce qui est vérifié, par l'API de la page (http://127.0.0.1/api/gestion/, comme
     personne d'essai ; clés temporaires d'Immich retirées ;
  7. album « La famille », cadre photo (page servie par le nom des photos et par le port 2283, album
     lu par la clé du lien, puis cadre coupé) et dépôt des invités (photo déposée par la clé) ;
- 8. Ma HAKO : rapport sans prénom ni identifiant, test du branchement sans problème ;
- 9. frein : 5 mots de passe faux de suite, refus 429, accepté de nouveau après 1 minute ;
-10. aucun prénom ni identifiant dans le journal de hakos-gestion.
+ 8. déménageur : un export de Google (archive takeout-…-001.zip : album, fiches JSON avec date et
+    lieu, photo favorite, vidéo archivée, photo de la corbeille, photo de Drive à ne pas ranger) et un
+    export d'Apple (« iCloud Photos Part 1 of 1.zip » : Photo Details.csv, album) sur un disque FAT ;
+    photos rangées chez la personne responsable avec la date de l'export (photos sans date EXIF), le
+    lieu, les albums ; rebranché : tout « déjà là » ;
+ 9. Ma HAKO : rapport sans prénom ni identifiant, test du branchement sans problème ;
+10. frein : 5 mots de passe faux de suite, refus 429, accepté de nouveau après 1 minute ;
+11. aucun prénom ni identifiant dans le journal de hakos-gestion.
+HAKOS_ESSAI_SEUL=demenageur ne fait que la session et le déménageur (essai plus court).
 Le service voit les disques en boucle le temps de l'essai (HAKOS_DISQUES_BOUCLE=1, dans
 /run/systemd/system/hakos-gestion.service.d, retiré à la fin). Aucun mot de passe n'est affiché.
 """
 
 import base64
+import hashlib
+import io
 import json
 import os
 import secrets
@@ -35,6 +43,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, '/opt/box/assistant')
@@ -249,6 +258,22 @@ class Disques:
         lancer('umount', str(point))
         self.detacher('carte.img')
 
+    def disque_fat(self, nom, fichiers, taille='2G'):
+        """Un disque FAT32 (une partition) qui porte fichiers : {chemin relatif: octets}."""
+        image = self.dossier / nom
+        lancer('truncate', '-s', taille, str(image))
+        lancer('parted', '-s', str(image), 'mklabel', 'msdos', 'mkpart', 'primary', 'fat32', '1MiB', '100%')
+        appareil = self.attacher(nom)
+        lancer('mkfs.vfat', '-F', '32', '-n', 'EXPORT', f'{appareil}p1')
+        point = self.dossier / 'montage'
+        point.mkdir(exist_ok=True)
+        lancer('mount', f'{appareil}p1', str(point))
+        for relatif, contenu in fichiers.items():
+            (point / relatif).parent.mkdir(parents=True, exist_ok=True)
+            (point / relatif).write_bytes(contenu)
+        lancer('umount', str(point))
+        self.detacher(nom)
+
     def disque_vide(self):
         lancer('truncate', '-s', '8G', str(self.dossier / 'secours.img'))
 
@@ -282,6 +307,133 @@ def photos_d_essai(applications, rangs=range(1, 7)):
         lancer('docker', 'exec', applications.serveur, 'rm', '-f', f'/tmp/hakos-essai-{rang}.jpg')
         photos.append(resultat.stdout)
     return photos
+
+
+def video_d_essai(applications):
+    """Une vidéo MP4 d'une seconde, sans date dans ses données, faite par le ffmpeg d'Immich."""
+    lancer('docker', 'exec', applications.serveur, 'ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi',
+           '-i', 'testsrc=size=320x240:rate=10:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+           '-map_metadata', '-1', '/tmp/hakos-essai.mp4')
+    resultat = subprocess.run(['docker', 'exec', applications.serveur, 'cat', '/tmp/hakos-essai.mp4'],
+                              capture_output=True, timeout=60)
+    lancer('docker', 'exec', applications.serveur, 'rm', '-f', '/tmp/hakos-essai.mp4')
+    return resultat.stdout
+
+
+def zip_en_memoire(fichiers):
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, 'w') as archive:
+        for nom, contenu in fichiers.items():
+            archive.writestr(nom, contenu)
+    return tampon.getvalue()
+
+
+def exports_d_essai(applications):
+    """(fichiers du disque, attendu) : un export de Google et un d'Apple, photos sans date EXIF."""
+    p = photos_d_essai(applications, range(21, 27))
+    video = video_d_essai(applications)
+
+    def fiche(titre, secondes, **plus):
+        return json.dumps({'title': titre, 'photoTakenTime': {'timestamp': str(secondes)}, **plus}).encode()
+
+    g = 'Takeout/Google Photos/'
+    google = zip_en_memoire({
+        g + 'Vacances essai/metadata.json': json.dumps({'title': 'Vacances essai'}).encode(),
+        g + 'Vacances essai/G1.jpg': p[0],
+        g + 'Vacances essai/G1.jpg.supplemental-metadata.json': fiche(
+            'G1.jpg', 1690884000, geoData={'latitude': 43.2965, 'longitude': 5.3698}),
+        g + 'Vacances essai/G2.jpg': p[1],
+        g + 'Vacances essai/G2.jpg.json': fiche('G2.jpg', 1690990200, favorited=True),
+        g + 'Photos from 2023/G1.jpg': p[0],
+        g + 'Photos from 2023/G1.jpg.supplemental-metadata.json': fiche('G1.jpg', 1690884000),
+        g + 'Photos from 2023/GV.mp4': video,
+        g + 'Photos from 2023/GV.mp4.supplemental-metadata.json': fiche('GV.mp4', 1687373100, archived=True),
+        g + 'Photos from 2023/G3.jpg': p[2],
+        g + 'Photos from 2023/G3.jpg.supplemental-metadata.json': fiche('G3.jpg', 1687000000, trashed=True),
+        'Takeout/Drive/Documents/D1.jpg': p[5],          # un autre produit de Google : pas rangé
+    })
+    a = 'iCloud Photos Part 1 of 1/'
+    apple = zip_en_memoire({
+        a + 'Photos/A1.JPG': p[3],
+        a + 'Photos/A2.JPG': p[4],
+        a + 'Photos/Photo Details.csv': (
+            'imgName,fileChecksum,favorite,hidden,deleted,originalCreationDate,viewCount,importDate\n'
+            'A1.JPG,x,no,no,no,"Monday December 25,2023 9:15 AM GMT",0,x\n'
+            'A2.JPG,x,no,no,no,"Sunday March 10,2024 2:05 PM GMT",0,x\n').encode(),
+        a + 'Albums/Noël essai.csv': 'Images\nA1.JPG\nA2.JPG\n'.encode(),
+    })
+    fichiers = {'takeout-20261229T120000Z-001.zip': google, 'Apple/iCloud Photos Part 1 of 1.zip': apple}
+    attendu = {'G1.jpg': '2023-08-01 10:00', 'G2.jpg': '2023-08-02 15:30', 'GV.mp4': '2023-06-21 18:45',
+               'A1.JPG': '2023-12-25 09:15', 'A2.JPG': '2024-03-10 14:05'}
+    return fichiers, attendu
+
+
+def essai_demenageur(bilan, gestion, applications, disques, courriel):
+    fichiers, attendu = exports_d_essai(applications)
+    disques.disque_fat('export.img', fichiers)
+    avant = int(applications.photos_de(courriel) or 0)
+    disques.attacher('export.img')
+    for passage in (1, 2):
+        carte = gestion.attendre_carte('photos_demenager-')
+        if not bilan.verifier(carte is not None and 'Google Photos et d’iCloud' in carte.get('titre', ''),
+                              f'export de Google et d’Apple reconnu (branchement {passage}) '
+                              f'({(carte or {}).get("titre")})'):
+            disques.detacher('export.img')
+            return
+        bilan.verifier(gestion.carte('photos_import-', debut=True) is None,
+                       'pas de carte « carte mémoire » pour un export')
+        qui = option(carte['actions'][0], 'qui', gestion.vue().get('prenom', ''))
+        debut = time.monotonic()
+        _, _, fin = gestion.faire(carte['id'], 'ranger', champs={'qui': qui})
+        nombres = fin.get('nombres') or {}
+        if passage == 1:
+            bilan.verifier(nombres.get('photos') == 4 and nombres.get('videos') == 1 and
+                           nombres.get('albums') == 2 and nombres.get('corbeille') == 1,
+                           f'déménageur : 4 photos et 1 vidéo rangées, 2 albums, 1 de la corbeille laissée '
+                           f'({fin.get("resultat")}, {nombres}, {time.monotonic() - debut:.0f} s)')
+        else:
+            bilan.verifier(nombres.get('deja_la') == 5 and not nombres.get('photos'),
+                           f'déménageur rebranché : les 5 « déjà là » ({nombres})')
+        disques.rebrancher('export.img')
+    bilan.verifier(int(applications.photos_de(courriel) or 0) == avant + 5,
+                   'les 5 photos et vidéos sont chez la personne responsable, sans doublon')
+    noms = ', '.join(f"'{n}'" for n in attendu)
+    requete = ('SELECT a."originalFileName", to_char(e."dateTimeOriginal" AT TIME ZONE \'UTC\', '
+               '\'YYYY-MM-DD HH24:MI\'), coalesce(round(e.latitude::numeric, 3)::text, \'\'), '
+               'a."isFavorite", a.visibility FROM asset a JOIN "user" u ON u.id = a."ownerId" '
+               'LEFT JOIN asset_exif e ON e."assetId" = a.id WHERE a."deletedAt" IS NULL '
+               f'AND u.email = \'{courriel}\' AND a."originalFileName" IN ({noms}) ORDER BY 1;')
+    lignes = []
+    for _ in range(60):             # l'extraction des données tourne après l'envoi
+        lignes = [ligne.split('|') for ligne in applications.sql(requete).splitlines()]
+        if len(lignes) == len(attendu) and all(ligne[1] for ligne in lignes):
+            break
+        time.sleep(3)
+    dates = {ligne[0]: ligne[1] for ligne in lignes}
+    bilan.verifier(dates == attendu, f'dates de l’export gardées ({dates})')
+    par_nom = {ligne[0]: ligne for ligne in lignes}
+    vide = ['', '', '', '', '']
+    bilan.verifier(par_nom.get('G1.jpg', vide)[2] == '43.297', f'lieu de Google écrit ({par_nom.get("G1.jpg")})')
+    bilan.verifier(par_nom.get('G2.jpg', vide)[3] == 't', 'photo favorite chez Google : favorite')
+    bilan.verifier(par_nom.get('GV.mp4', vide)[4] == 'archive', 'vidéo archivée chez Google : archivée')
+    albums = applications.sql('SELECT a."albumName" || \'=\' || count(aa."assetId") FROM album a '
+                              'JOIN album_asset aa ON aa."albumId" = a.id '
+                              'WHERE a."albumName" IN (\'Vacances essai\', \'Noël essai\') '
+                              'GROUP BY a.id, a."albumName" ORDER BY 1;')
+    albums = albums.replace('\n', ' ')
+    bilan.verifier(albums == 'Noël essai=2 Vacances essai=2', f'albums créés et remplis ({albums})')
+    cles = applications.sql("SELECT count(*) FROM api_key WHERE name LIKE 'hakos-%';")
+    bilan.verifier(cles == '0', f'clés temporaires d’Immich retirées ({cles})')
+    # La question que pose le déménageur quand la place manque : cette photo est-elle déjà là ?
+    _, jeton = applications.immich(courriel, gestion.mot)
+    empreinte = hashlib.sha1(photos_d_essai(applications, [21])[0]).hexdigest()
+    code, reponse = http('POST', IMMICH + '/api/assets/bulk-upload-check',
+                         {'assets': [{'id': 'a', 'checksum': empreinte}, {'id': 'b', 'checksum': '0' * 40}]},
+                         {'Authorization': f'Bearer {jeton}'})
+    actions = [(r.get('action'), bool(r.get('assetId'))) for r in (reponse or {}).get('results', [])]
+    bilan.verifier(code == 200 and actions == [('reject', True), ('accept', False)],
+                   f'Immich reconnaît une photo déjà rangée à son empreinte ({code}, {actions})')
+    disques.detacher('export.img')
 
 
 def voir_les_disques_en_boucle(oui):
@@ -513,11 +665,16 @@ def main():
         voir_les_disques_en_boucle(True)
         try:
             essai_session(bilan, gestion, courriel)
+            if os.environ.get('HAKOS_ESSAI_SEUL') == 'demenageur':
+                essai_demenageur(bilan, gestion, applications, disques, courriel)
+                print(f'Bilan : {bilan.reussis} contrôles réussis, {bilan.echecs} échec(s).')
+                return 1 if bilan.echecs else 0
             _, ident_essai = essai_personnes(bilan, gestion, applications)
             essai_fichiers(bilan, gestion, applications)
             essai_carte(bilan, gestion, applications, disques, courriel)
             essai_secours(bilan, gestion, applications, disques, ident_essai)
             essai_partage(bilan, gestion, applications, courriel, dossier)
+            essai_demenageur(bilan, gestion, applications, disques, courriel)
             noms = [*NOMS_INTERDITS, courriel, gestion.vue().get('prenom') or courriel]
             essai_hako(bilan, gestion, noms)
             essai_frein(bilan, gestion)
