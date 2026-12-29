@@ -71,6 +71,20 @@ class LesTravaux(unittest.TestCase):
         self.assertIsNone(self.travaux.dernier('import'))
         self.assertEqual(self.lignes, ['travail commencé : copie', 'travail fini : copie (fichiers 1204)'])
 
+    def test_consigne_otee_en_cours(self):
+        partie, suite = threading.Event(), threading.Event()
+
+        def fonction(avancement, arret):
+            avancement(etape='Nextcloud', debrancher='')
+            partie.set()
+            suite.wait(5)
+            return {'phrase': 'Fini.', 'nombres': {}}
+        self.lancer(fonction)
+        self.assertTrue(partie.wait(5))
+        self.assertIsNone(self.travaux.en_cours()['debrancher'])
+        suite.set()
+        self.assertTrue(self.travaux.attendre(5))
+
     def test_un_seul_travail_a_la_fois(self):
         bloque = Bloque()
         self.lancer(bloque)

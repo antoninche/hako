@@ -307,10 +307,12 @@ def appel(ctx, methode, chemin, corps=None, attendus=(200,), quoi='appel'):
     return reponse
 
 
-def occ(ctx, *arguments, mot=None, quoi='occ'):
-    """ctx.nextcloud.occ, qui rend toujours un Echec (délai dépassé, docker absent compris)."""
+def occ(ctx, *arguments, mot=None, quoi='occ', delai=None):
+    """ctx.nextcloud.occ, qui rend toujours un Echec (délai dépassé, docker absent compris) ; delai : secondes
+    laissées à occ, si ce n'est pas le délai ordinaire (180 s)."""
+    plus = {} if delai is None else {'delai': delai}
     try:
-        return ctx.nextcloud.occ(*arguments, mot=mot, quoi=quoi)
+        return ctx.nextcloud.occ(*arguments, mot=mot, quoi=quoi, **plus)
     except subprocess.TimeoutExpired:
         raise Echec(f'Nextcloud : {quoi} trop long') from None
     except OSError as erreur:

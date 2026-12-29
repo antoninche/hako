@@ -83,6 +83,7 @@ class Lecture(unittest.TestCase):
     def test_carte_d_appareil_photo(self):
         etats = iter([False, True, True])  # pas ouvert avant ; ouvert après monter() et après le compte
         vue = photos_import.lire_disque(self.ctx, self.disque, lambda: False, monte=lambda _: next(etats))
+        self.assertEqual(vue.pop('fichiers')['documents'], 1)           # notes.txt ; pas la vignette .THM
         self.assertEqual(vue, {'etat': 'lue', 'photos': 2, 'videos': 1, 'carte': True, 'libre': 10 ** 12})
         self.assertEqual(self.ctx.disques.montes, [('cle-carte', False)])
         self.assertEqual(self.ctx.disques.fermes, ['cle-carte'])
@@ -254,7 +255,7 @@ class CartesEtActions(unittest.TestCase):
         # page ne dit plus « Ne débranchez pas encore ».
         for sorte in photos_import.SORTES_DISQUE:
             self.ctx.travaux.lancer(sorte, 'Photos', lambda avancement, arret: {'debrancher': 'non'})
-        self.assertEqual(photos_import.SORTES_DISQUE, ('import', photos_export.SORTE))
+        self.assertEqual(photos_import.SORTES_DISQUE[:2], ('import', photos_export.SORTE))
         # Un autre disque de photos branché la garde ; un disque de secours ne compte pas.
         autre = disque_essai(cle='cle-autre')
         self.ctx.disques.branches.append(autre)

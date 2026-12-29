@@ -13,7 +13,8 @@ Un module lance un travail par ctx.travaux.lancer(sorte, titre, fonction, debran
     Une Interruption ou un Refus levé par la fonction porte la sienne par avec_consigne ; le module
     l'oublie (oublier_consigne) quand le disque est débranché sans risque ou n'est plus branché ;
     attente() rend le dernier résultat encore en DEBRANCHER_NON, même si un autre a fini après lui ;
-    avancement(etape=None, fait=None, total=None, phrase=None) : publics comme le titre ;
+    avancement(etape=None, fait=None, total=None, phrase=None, debrancher=None) : publics comme le titre
+    (debrancher : nouvelle consigne pendant le travail, '' pour l'ôter) ;
     arret() est vrai quand on demande l'arrêt : la fonction lève alors Interruption ;
   - debrancher : phrase montrée pendant le travail (« Ne débranchez pas le disque. »).
 Un second travail est refusé (409 « occupe ») tant que le premier tourne. arreter(phrase=None)
@@ -201,10 +202,12 @@ class Travaux:
             raise
         return vue
 
-    def _avancement(self, etape=None, fait=None, total=None, phrase=None):
+    def _avancement(self, etape=None, fait=None, total=None, phrase=None, debrancher=None):
         with self._verrou:
             if self._courant is None:
                 return
+            if isinstance(debrancher, str):     # '' : le disque est fermé, plus de consigne pendant la suite
+                self._courant['debrancher'] = debrancher or None
             for cle, valeur, types in (('etape', etape, str), ('fait', fait, int), ('total', total, int),
                                        ('phrase', phrase, str)):
                 if valeur is not None and isinstance(valeur, types) and not isinstance(valeur, bool):

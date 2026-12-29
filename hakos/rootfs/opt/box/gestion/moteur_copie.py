@@ -121,7 +121,7 @@ ETAPE_COPIE = 'Copie des fichiers'
 ETAPE_REMISE = 'Remise des fichiers'
 MOTS = {'photos': ('photo copiée', 'photos copiées'), 'fichiers': ('fichier copié', 'fichiers copiés'),
         'technique': ('élément copié', 'éléments copiés'), 'relus': ('fichier relu', 'fichiers relus'),
-        'remis': ('fichier remis', 'fichiers remis')}
+        'remis': ('fichier remis', 'fichiers remis'), 'recopies': ('fichier recopié', 'fichiers recopiés')}
 MOIS = ('janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre',
         'novembre', 'décembre')
 

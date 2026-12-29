@@ -461,6 +461,7 @@ for chemin in gestion/gestion.py gestion/session.py gestion/travaux.py gestion/r
 	gestion/envoi_photos.py gestion/modules/copie.py gestion/modules/personnes.py gestion/modules/fichiers.py \
 	gestion/modules/photos_import.py gestion/modules/photos_export.py gestion/modules/photos_famille.py \
 	gestion/exports_photos.py gestion/modules/photos_demenager.py \
+	gestion/exports_fichiers.py gestion/modules/fichiers_demenager.py \
 	gestion/modules/photos_invites.py gestion/modules/photos_cadre.py gestion/modules/sante.py \
 	gestion/modules/boitier.py home/site/cadre/index.html home/site/cadre/cadre.js home/site/cadre/cadre.css \
 	home/nginx/cadre.conf \

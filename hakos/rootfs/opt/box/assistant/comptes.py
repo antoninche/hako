@@ -243,7 +243,7 @@ class Nextcloud:
     def __init__(self, docker):
         self.docker = docker
 
-    def occ(self, *arguments, mot=None, quoi='occ'):
+    def occ(self, *arguments, mot=None, quoi='occ', delai=180):
         conteneur = self.docker.conteneur(PROJET_NEXTCLOUD, 'nextcloud')
         commande = ['exec', '-u', 'www-data']
         env = {}
@@ -251,7 +251,7 @@ class Nextcloud:
             commande += ['-e', 'NC_PASS']  # sans valeur : docker reprend celle de l'environnement
             env['NC_PASS'] = mot
         resultat = self.docker.lancer(*commande, conteneur, 'php', 'occ', '--no-interaction',
-                                      '--no-ansi', *arguments, env=env)
+                                      '--no-ansi', *arguments, env=env, delai=delai)
         if resultat.returncode != 0:
             raise EchecCreation(f'Nextcloud : {quoi} a échoué (code {resultat.returncode})')
         return resultat.stdout

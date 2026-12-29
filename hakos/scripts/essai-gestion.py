@@ -22,11 +22,13 @@ Ce qui est vérifié, par l'API de la page (http://127.0.0.1/api/gestion/, comme
     lieu, photo favorite, vidéo archivée, photo de la corbeille, photo de Drive à ne pas ranger) et un
     export d'Apple (« iCloud Photos Part 1 of 1.zip » : Photo Details.csv, album) sur un disque FAT ;
     photos rangées chez la personne responsable avec la date de l'export (photos sans date EXIF), le
-    lieu, les albums ; rebranché : tout « déjà là » ;
+    lieu, les albums ; rebranché : tout « déjà là » ; puis un disque avec la partie Drive d'un Takeout,
+    un téléchargement de OneDrive et des documents : recopiés dans Mes fichiers, chacun dans son dossier,
+    sans les fichiers du système, vus par Nextcloud ; rebranché : rien deux fois ;
  9. Ma HAKO : rapport sans prénom ni identifiant, test du branchement sans problème ;
 10. frein : 5 mots de passe faux de suite, refus 429, accepté de nouveau après 1 minute ;
 11. aucun prénom ni identifiant dans le journal de hakos-gestion.
-HAKOS_ESSAI_SEUL=demenageur ne fait que la session et le déménageur (essai plus court).
+HAKOS_ESSAI_SEUL=demenageur ne fait que la session et les déménageurs (essai plus court).
 Le service voit les disques en boucle le temps de l'essai (HAKOS_DISQUES_BOUCLE=1, dans
 /run/systemd/system/hakos-gestion.service.d, retiré à la fin). Aucun mot de passe n'est affiché.
 """
@@ -37,6 +39,7 @@ import io
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -436,6 +439,60 @@ def essai_demenageur(bilan, gestion, applications, disques, courriel):
     disques.detacher('export.img')
 
 
+def essai_demenageur_fichiers(bilan, gestion, applications, disques, courriel):
+    """Un disque avec la partie Drive d'un Takeout, un téléchargement de OneDrive et des documents : tout
+    recopié dans Mes fichiers de la personne responsable, vu par Nextcloud ; rebranché, rien deux fois."""
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, 'w') as archive:
+        archive.writestr('Takeout/Drive/Factures/facture.pdf', b'%PDF essai')
+        archive.writestr('Takeout/archive_browser.html', b'<html></html>')
+    onedrive = io.BytesIO()
+    with zipfile.ZipFile(onedrive, 'w') as archive:
+        archive.writestr('Budget essai.xlsx', b'budget')
+    disques.disque_fat('fichiers.img', {'takeout-20261229T130000Z-001.zip': tampon.getvalue(),
+                                        'OneDrive_1_29-12-2026.zip': onedrive.getvalue(),
+                                        'Documents/lettre essai.txt': b'lettre', 'Documents/.DS_Store': b'x',
+                                        'Documents/~$lettre.docx': b'x'})
+    uid = courriel.lower()
+    files = Path('/opt/box/nextcloud/html/data') / uid / 'files'
+    attendus = ['Disque EXPORT/Documents/lettre essai.txt', 'Google Drive/Factures/facture.pdf',
+                'OneDrive/Budget essai.xlsx']
+    disques.attacher('fichiers.img')
+    try:
+        for passage in (1, 2):
+            carte = gestion.attendre_carte('fichiers_demenager-')
+            if not bilan.verifier(carte is not None and 'Google Drive et OneDrive' in carte.get('titre', ''),
+                                  f'fichiers de Google Drive et OneDrive reconnus (branchement {passage}) '
+                                  f'({(carte or {}).get("titre")})'):
+                return
+            qui = option(carte['actions'][0], 'qui', gestion.vue().get('prenom', ''))
+            _, _, fin = gestion.faire(carte['id'], 'ranger', champs={'qui': qui})
+            nombres = fin.get('nombres') or {}
+            if passage == 1:
+                bilan.verifier(nombres.get('copies') == 3, f'3 fichiers recopiés ({fin.get("resultat")}, {nombres}, '
+                                                           f'{fin.get("phrase", "")[:80]})')
+            else:
+                bilan.verifier(nombres.get('copies') == 0 and nombres.get('deja_la') == 3,
+                               f'rebranché : les 3 « déjà là » ({nombres})')
+            disques.rebrancher('fichiers.img')
+        trouves = sorted(p.relative_to(files).as_posix() for p in files.rglob('*') if p.is_file()
+                         and p.relative_to(files).parts[0] in ('Disque EXPORT', 'Google Drive', 'OneDrive'))
+        bilan.verifier(trouves == attendus, f'rangés par dossier, sans les fichiers du système ({trouves})')
+        proprietaires = {(p.stat().st_uid, p.stat().st_gid) for p in files.rglob('*')
+                         if p.relative_to(files).parts[0] in ('Disque EXPORT', 'Google Drive', 'OneDrive')}
+        bilan.verifier(proprietaires == {(files.stat().st_uid, files.stat().st_gid)},
+                       f'au propriétaire de Nextcloud ({proprietaires})')
+        vus = [lancer('docker', 'exec', '-u', 'www-data', applications.nextcloud, 'php', 'occ', 'info:file',
+                      f'/{uid}/files/{chemin}').returncode == 0 for chemin in attendus]
+        bilan.verifier(all(vus), f'Nextcloud voit les fichiers recopiés ({vus})')
+    finally:
+        disques.detacher('fichiers.img')
+        for dossier in ('Disque EXPORT', 'Google Drive', 'OneDrive'):
+            shutil.rmtree(files / dossier, ignore_errors=True)
+        lancer('docker', 'exec', '-u', 'www-data', applications.nextcloud, 'php', 'occ', 'files:scan',
+               f'--path=/{uid}/files')
+
+
 def voir_les_disques_en_boucle(oui):
     if oui:
         SURCHARGE.parent.mkdir(parents=True, exist_ok=True)
@@ -667,6 +724,7 @@ def main():
             essai_session(bilan, gestion, courriel)
             if os.environ.get('HAKOS_ESSAI_SEUL') == 'demenageur':
                 essai_demenageur(bilan, gestion, applications, disques, courriel)
+                essai_demenageur_fichiers(bilan, gestion, applications, disques, courriel)
                 print(f'Bilan : {bilan.reussis} contrôles réussis, {bilan.echecs} échec(s).')
                 return 1 if bilan.echecs else 0
             _, ident_essai = essai_personnes(bilan, gestion, applications)
@@ -675,6 +733,7 @@ def main():
             essai_secours(bilan, gestion, applications, disques, ident_essai)
             essai_partage(bilan, gestion, applications, courriel, dossier)
             essai_demenageur(bilan, gestion, applications, disques, courriel)
+            essai_demenageur_fichiers(bilan, gestion, applications, disques, courriel)
             noms = [*NOMS_INTERDITS, courriel, gestion.vue().get('prenom') or courriel]
             essai_hako(bilan, gestion, noms)
             essai_frein(bilan, gestion)

@@ -54,6 +54,7 @@ import uuid
 from pathlib import Path
 
 import envoi_photos
+import exports_fichiers
 import exports_photos
 import personnes
 from contexte import ESPACE, Echec, Refus
@@ -66,7 +67,7 @@ RUBRIQUE = 'photos'
 LIEN = '/gerer/#photos'
 SORTE = 'import'
 SORTE_EXPORT = 'export'            # celle de photos_export, qui la prend ici
-SORTES_DISQUE = (SORTE, SORTE_EXPORT)
+SORTES_DISQUE = (SORTE, SORTE_EXPORT, 'demenagement', 'demenagement_fichiers')   # les déménageurs aussi
 SORTE_LECTURE = 'lecture_disque'
 CLE_SECOURS = 'copie.disques'
 MARQUE_SECOURS = ('HAKO', '.hako', 'disque.json')
@@ -234,12 +235,17 @@ def _noter(cle, **valeurs):
         _LECTURES.setdefault(cle, {}).update(valeurs)
 
 
+MESSAGE_DEJA = 'La HAKO travaille déjà sur ce disque. Réessayez quand ce sera fini.'
+
+
 def marquer_rangement(cle, **plus):
-    """Début d'un rangement : le disque passe « en rangement » ; son état d'avant est gardé."""
+    """Début d'un rangement : le disque passe « en rangement » ; son état d'avant est gardé. Refus si un
+    autre rangement de ce disque est en cours : sa marque n'est jamais reprise ni défaite par celui-ci."""
     with _VERROU:
         vue = _LECTURES.setdefault(cle, {})
-        if vue.get('etat') != RANGEMENT:
-            vue['avant'] = vue.get('etat', LUE)
+        if vue.get('etat') == RANGEMENT:
+            raise Refus(409, 'occupe', MESSAGE_DEJA)
+        vue['avant'] = vue.get('etat', LUE)
         vue.update(etat=RANGEMENT, **plus)
 
 
@@ -252,6 +258,7 @@ def _remettre(cle):
             vue['etat'] = vue.get('avant') or LUE
         if vue:
             vue.pop('demenagement', None)
+            vue.pop('range_fichiers', None)
             vue.pop('avant', None)
 
 
@@ -332,6 +339,9 @@ def lire_disque(ctx, disque, arret, monte=os.path.ismount, horloge=time.monotoni
             export = {'sortes': [], 'tgz': 0, 'incomplet': True}
         else:
             export = trouve.resume() if not (trouve.vide() and not trouve.tgz) else None
+        # Les fichiers, pour le déménageur de fichiers (modules/fichiers_demenager.py), avec leur propre temps.
+        fin_fichiers = horloge() + duree
+        fichiers = exports_fichiers.lire(point, trouve, arret, lambda: horloge() > fin_fichiers)
         if not monte(str(point)):
             # Un autre fil (la copie qui regarde ce disque) l'a refermé pendant le compte : le compte
             # ne vaut rien (dossier vide), le disque sera relu.
@@ -340,7 +350,8 @@ def lire_disque(ctx, disque, arret, monte=os.path.ismount, horloge=time.monotoni
             libre = ctx.disques.place(point)[1]
         except (ErreurDisque, OSError):
             libre = None
-        vue = {'etat': etat, 'photos': photos, 'videos': videos, 'carte': a_un_dcim(point), 'libre': libre}
+        vue = {'etat': etat, 'photos': photos, 'videos': videos, 'carte': a_un_dcim(point), 'libre': libre,
+               'fichiers': fichiers}
         if export:
             vue['export'] = export
         return vue

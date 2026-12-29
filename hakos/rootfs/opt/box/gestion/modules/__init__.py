@@ -52,7 +52,8 @@ RUBRIQUES = (
      'Ajouter quelqu’un, donner un nouveau mot de passe, retirer quelqu’un.'),
     ('photos', 'Photos', 'Ranger les photos d’une carte ou de Google et d’Apple, faire une clé souvenir, un '
      'cadre photo.'),
-    ('fichiers', 'Fichiers', 'La place prise par les fichiers de chacun, et la corbeille.'),
+    ('fichiers', 'Fichiers', 'Recopier les fichiers d’un disque ou d’un service en ligne, la place prise '
+     'par chacun, la corbeille.'),
     ('hako', 'Ma HAKO', 'Santé du disque, chaleur, éteindre, aide.'),
 )
 
@@ -67,8 +68,9 @@ import photos_invites  # noqa: E402
 import photos_cadre  # noqa: E402
 import photos_export  # noqa: E402
 import fichiers  # noqa: E402
+import fichiers_demenager  # noqa: E402
 import sante  # noqa: E402
 import boitier  # noqa: E402
 
 MODULES = (copie, personnes, photos_import, photos_demenager, photos_famille, photos_invites, photos_cadre,
-           photos_export, fichiers, sante, boitier)
+           photos_export, fichiers, fichiers_demenager, sante, boitier)

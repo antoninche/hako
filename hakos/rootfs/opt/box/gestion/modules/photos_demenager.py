@@ -228,7 +228,7 @@ def montrees(ctx):
     """[(disque, vue)] des disques branchés dont la lecture a vu un export."""
     return [(d, v) for d, v in photos_import.disques_libres(ctx)
             if v and (v.get('etat') in photos_import.VUES or v.get('etat') == photos_import.RANGEMENT)
-            and a_un_export(v) and not v.get('ignore_export')]
+            and a_un_export(v) and not v.get('ignore_export') and not v.get('range_fichiers')]
 
 
 def _en_cours(cle):
@@ -363,7 +363,12 @@ def agir(ctx, carte, action, element, champs):
             raise Refus(409, 'occupe', 'La HAKO range déjà les photos de ce disque.')
         _EN_COURS.add(disque.cle)
     # La carte « Copier des photos sur ce disque » (photos_export) se cache pendant le rangement.
-    photos_import.marquer_rangement(disque.cle, demenagement=True)
+    try:
+        photos_import.marquer_rangement(disque.cle, demenagement=True)
+    except Refus:
+        with _VERROU:
+            _EN_COURS.discard(disque.cle)
+        raise
     try:
         ctx.travaux.lancer(SORTE, TITRE, fonction, debrancher='Ne débranchez pas le disque.')
     except BaseException:
