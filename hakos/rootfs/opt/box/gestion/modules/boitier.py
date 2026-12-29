@@ -154,7 +154,7 @@ ajouté allée autre bout complété contrôlé coupé d'un dossier dépôt envo
 l'album lien liens maintenance malgré mise mises montage ouverts partage partagé peut-être ports
 poursuivi prêts qr regarder remis remise rendu repris reste resté retiré sautée systemctl vide vus
 vérification vérifiée écriture éjection état
-téléphone téléphones appareil appareils d'application d'occ inattendue sortie relevé relevés toujours là
+téléphone téléphones appareil appareils d'application d'occ inattendue sortie relevé relevés toujours là jour provisoire
 '''.split())
 NOMS_MODULES = frozenset({'copie', 'personnes', 'sante', 'boitier', 'fichiers', 'photos', 'telephones'})
 LEXIQUE |= NOMS_MODULES

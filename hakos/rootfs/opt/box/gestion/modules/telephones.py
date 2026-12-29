@@ -6,7 +6,9 @@ des personnes ; « Léa (lea2) » quand deux personnes ont le même prénom), av
                user:auth-tokens:add --name « Téléphone connecté par la HAKO le … », sans le mot de
                passe de la personne, que la HAKO ne connaît pas : Nextcloud le dit « aux capacités
                limitées », ce qui ne gêne pas l'application des téléphones ; essayé dans la VM : il
-               ouvre Mes fichiers), puis la fiche à l'écran avec son QR code
+               ouvre Mes fichiers ; Nextcloud y recopie le mot de passe dès que la personne se
+               connecte en le tapant, et « Nouveau mot de passe » le met à jour : voir
+               personnes._garder_appareils), puis la fiche à l'écran avec son QR code
                « nc://login/user:<identifiant>&password:<mot de passe d'application>&server:
                http://hako-fichiers.local », le texte que Nextcloud 35 met lui-même dans le QR code de
                ses réglages (« Appareils et sessions », dist/settings-vue-settings-personal-security.js,

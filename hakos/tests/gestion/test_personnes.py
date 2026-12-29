@@ -112,6 +112,9 @@ class MaisonNextcloud:
         self.comptes = {}            # identifiant → {'nom', 'ferme', 'mot'}
         self.commandes = []          # (arguments, mot donné ?)
         self.pannes = set()          # commandes refusées (« user:add »…)
+        self.jetons = {}             # id → (identifiant, nom, mot de passe gardé dans le jeton)
+        self._suivant = 10
+        self.add_puis_trop_long = False   # auth-tokens:add crée le jeton puis « dépasse son délai »
 
     def occ(self, *arguments, mot=None, quoi='occ'):
         self.commandes.append((arguments, mot is not None))
@@ -121,6 +124,29 @@ class MaisonNextcloud:
         cible = arguments[-1]
         if commande == 'user:list':
             return json.dumps({uid: c['nom'] for uid, c in self.comptes.items()})
+        if commande == 'user:auth-tokens:add':
+            # Comme Nextcloud 35 : un jeton fait avec le mot de passe le recopie dans tous les autres.
+            if cible not in self.comptes or ('--password-from-env' in arguments
+                                             and mot != self.comptes[cible]['mot']):
+                raise Echec(f'Nextcloud : {quoi} a échoué (code 1)')
+            avec_mot = '--password-from-env' in arguments and mot is not None
+            self._suivant += 1
+            self.jetons[self._suivant] = (cible, arguments[arguments.index('--name') + 1],
+                                          mot if avec_mot else None)
+            if self.add_puis_trop_long:
+                raise Echec(f'Nextcloud : {quoi} trop long')
+            if avec_mot:
+                for i, (compte, nom, _) in list(self.jetons.items()):
+                    if compte == cible:
+                        self.jetons[i] = (compte, nom, mot)
+            return f'app password:\n{"S" * 72}\n'
+        if commande == 'user:auth-tokens:list':
+            return json.dumps([{'id': i, 'name': nom, 'type': 1} for i, (compte, nom, _) in self.jetons.items()
+                               if compte == cible])
+        if commande == 'user:auth-tokens:delete':
+            if self.jetons.get(int(arguments[2]), ('',))[0] == arguments[1]:
+                del self.jetons[int(arguments[2])]
+            return ''
         if commande == 'user:add':
             if cible in self.comptes or mot is None:
                 raise Echec(f'Nextcloud : {quoi} a échoué (code 1)')
@@ -139,6 +165,17 @@ class MaisonNextcloud:
 
     def noms(self):
         return [arguments[0] for arguments, _ in self.commandes]
+
+    def appareil(self, identifiant, mot):
+        """Un appareil déjà connecté : un jeton qui garde une copie du mot de passe (ou None, QR code)."""
+        self._suivant += 1
+        self.jetons[self._suivant] = (identifiant, 'Téléphone', mot)
+        return self._suivant
+
+    def refuse(self, ident):
+        """Le jeton serait refusé à sa vérification : il garde un mot de passe qui n'est plus le bon."""
+        compte, _, mot = self.jetons[ident]
+        return mot is not None and mot != self.comptes[compte]['mot']
 
 
 class BaseEssai:
@@ -351,6 +388,80 @@ class Personnes(unittest.TestCase):
         lignes = {ligne['libelle']: ligne['valeur'] for ligne in reponse['fiche']['lignes']}
         self.assertEqual(lignes['Mot de passe'], premier)
         self.assertEqual(personnes._SUSPENS, {})
+
+    def test_nouveau_mot_de_passe_garde_les_appareils_connectes(self):
+        ancien = self.nextcloud.comptes['tom@hako.local']['mot'] = 'ancien-mot'
+        tape = self.nextcloud.appareil('tom@hako.local', ancien)
+        qr = self.nextcloud.appareil('tom@hako.local', None)
+        reponse = self.agir('mot_de_passe', ID_TOM)
+        self.assertFalse(self.nextcloud.refuse(tape))
+        self.assertFalse(self.nextcloud.refuse(qr))
+        self.assertEqual(sorted(self.nextcloud.jetons), [tape, qr])   # le provisoire est retiré
+        self.assertIn(f'{personnes.TELEPHONES_RESTENT} {personnes.TELEPHONES_SECOURS} Notez',
+                      reponse['fiche']['note'])
+        noms = self.nextcloud.noms()
+        self.assertLess(noms.index('user:resetpassword'), noms.index('user:auth-tokens:add'))
+        self.assertLess(noms.index('user:auth-tokens:add'), noms.index('user:auth-tokens:delete'))
+        mot = self.nextcloud.comptes['tom@hako.local']['mot']
+        self.assert_journal_propre(mot)
+        self.assert_journal_propre('S' * 72)
+
+    def test_nouveau_mot_de_passe_appareils_pas_mis_a_jour(self):
+        self.nextcloud.comptes['tom@hako.local']['mot'] = 'ancien-mot'
+        tape = self.nextcloud.appareil('tom@hako.local', 'ancien-mot')
+        self.nextcloud.pannes.add('user:auth-tokens:add')
+        reponse = self.agir('mot_de_passe', ID_TOM)
+        self.assertTrue(self.nextcloud.refuse(tape))
+        self.assertIn(personnes.TELEPHONES_SECOURS, reponse['fiche']['note'])
+        self.assertNotIn(personnes.TELEPHONES_RESTENT, reponse['fiche']['note'])
+        self.assertTrue(any('appareils pas mis à jour' in ligne for ligne in self.lignes))
+        self.assertEqual(self.mots_historique(), ['nouveau mot de passe donné'])
+
+    def test_nouveau_mot_de_passe_add_trop_long(self):
+        self.nextcloud.comptes['tom@hako.local']['mot'] = 'ancien-mot'
+        self.nextcloud.add_puis_trop_long = True
+        reponse = self.agir('mot_de_passe', ID_TOM)
+        self.assertEqual([n for c, n, _ in self.nextcloud.jetons.values()], [])   # provisoire retiré
+        self.assertNotIn(personnes.TELEPHONES_RESTENT, reponse['fiche']['note'])
+        self.assertIn(personnes.TELEPHONES_SECOURS, reponse['fiche']['note'])
+
+    def test_nouveau_mot_de_passe_retire_un_provisoire_reste(self):
+        self.nextcloud.jetons[5] = ('tom@hako.local', personnes.NOM_RATTRAPAGE, 'vieux')
+        self.nextcloud.jetons[6] = ('lea@hako.local', personnes.NOM_RATTRAPAGE, 'vieux')
+        self.agir('mot_de_passe', ID_TOM)
+        self.assertEqual([n for c, n, _ in self.nextcloud.jetons.values() if c == 'tom@hako.local'], [])
+        self.assertIn(6, self.nextcloud.jetons)                       # pas celui d'une autre personne
+
+    def test_nouveau_mot_de_passe_provisoire_pas_retire(self):
+        self.nextcloud.pannes.add('user:auth-tokens:list')
+        reponse = self.agir('mot_de_passe', ID_TOM)
+        self.assertIn(personnes.TELEPHONES_RESTENT, reponse['fiche']['note'])
+        self.assertTrue(any('mot de passe provisoire pas retiré' in ligne for ligne in self.lignes))
+
+    def test_lignes_des_appareils_passent_dans_le_rapport(self):
+        import boitier
+        for panne in ('user:auth-tokens:add', 'user:auth-tokens:list', 'user:auth-tokens:delete'):
+            self.lignes.clear()
+            self.nextcloud.pannes = {panne}
+            self.nextcloud.jetons[90] = ('tom@hako.local', personnes.NOM_RATTRAPAGE, None)
+            self.agir('mot_de_passe', ID_TOM)
+            lignes = [ligne for ligne in self.lignes if 'attention' in ligne]
+            self.assertTrue(lignes, panne)
+            for ligne in lignes:
+                self.assertEqual(boitier.filtrer_message(ligne), ligne)
+        self.lignes.clear()
+        self.nextcloud.pannes = set()
+        self.nextcloud.occ = lambda *a, **k: 'pas du json' if a[0] == 'user:auth-tokens:list' else \
+            MaisonNextcloud.occ(self.nextcloud, *a, **k)
+        self.agir('mot_de_passe', ID_TOM)
+        self.assertEqual([boitier.filtrer_message(ligne) for ligne in self.lignes if 'attention' in ligne],
+                         ['attention : personnes : mot de passe provisoire pas retiré (liste illisible)'])
+
+    def test_nouveau_mot_de_passe_compte_des_fichiers_refait_sans_mise_a_jour(self):
+        del self.nextcloud.comptes['tom@hako.local']
+        reponse = self.agir('mot_de_passe', ID_TOM)
+        self.assertNotIn('user:auth-tokens:add', self.nextcloud.noms())
+        self.assertIn(personnes.TELEPHONES_RESTENT, reponse['fiche']['note'])
 
     def test_nouveau_mot_de_passe_de_la_responsable(self):
         reponse = self.agir('mot_de_passe', ID_RESPONSABLE)

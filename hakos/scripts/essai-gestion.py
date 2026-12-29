@@ -193,6 +193,7 @@ class Applications:
         self.docker = comptes.Docker()
         self.nextcloud = self.docker.conteneur(comptes.PROJET_NEXTCLOUD, 'nextcloud')
         self.base = self.docker.conteneur(comptes.PROJET_IMMICH, 'database')
+        self.base_nextcloud = self.docker.conteneur(comptes.PROJET_NEXTCLOUD, 'db')
         self.serveur = self.docker.conteneur(comptes.PROJET_IMMICH, 'immich-server')
 
     def immich(self, courriel, mot):
@@ -218,6 +219,36 @@ class Applications:
     def photos_de(self, courriel):
         return self.sql('SELECT count(*) FROM asset a JOIN "user" u ON u.id = a."ownerId" '
                         f'WHERE a."deletedAt" IS NULL AND u.email = \'{courriel}\';')
+
+    def jeton_nextcloud(self, ident, mot=None):
+        """Un mot de passe d'application, avec le mot de passe de la personne (comme un téléphone connecté
+        en le tapant) ou sans (comme le QR code). Le mot passe par l'environnement, pas par la commande."""
+        env = dict(os.environ, NC_PASS=mot) if mot else None
+        resultat = subprocess.run(['docker', 'exec', '-u', 'www-data', *(['-e', 'NC_PASS'] if mot else []),
+                                   self.nextcloud, 'php', 'occ', '--no-interaction', 'user:auth-tokens:add',
+                                   *(['--password-from-env'] if mot else []), '--name', 'essai-appareil', ident],
+                                  capture_output=True, text=True, timeout=120, env=env)
+        lignes = resultat.stdout.strip().splitlines()
+        return lignes[-1].strip() if resultat.returncode == 0 and lignes else ''
+
+    def jetons_nextcloud_sql(self, requete):
+        resultat = lancer('docker', 'exec', '-i', self.base_nextcloud, 'sh', '-c',
+                          'exec psql -X -q -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
+                          entree=requete)
+        return resultat.stdout.split() if resultat.returncode == 0 else None
+
+    def vieillir_jetons_nextcloud(self, ident):
+        """Nextcloud ne revérifie le mot de passe gardé par un appareil que 5 minutes après la
+        vérification précédente : on fait comme si elles étaient passées. Rend le nombre de jetons."""
+        lignes = self.jetons_nextcloud_sql(
+            f"UPDATE oc_authtoken SET last_check = 0 WHERE uid = '{ident}' RETURNING id;")
+        return -1 if lignes is None else len(lignes)
+
+    def jetons_verifies(self, ident):
+        """Nombre de jetons revérifiés depuis vieillir_jetons_nextcloud."""
+        lignes = self.jetons_nextcloud_sql(
+            f"SELECT count(*) FROM oc_authtoken WHERE uid = '{ident}' AND last_check > 0;")
+        return int(lignes[0]) if lignes else -1
 
     def freiner_nextcloud(self):
         self.occ('security:bruteforce:reset', '127.0.0.1')
@@ -533,8 +564,28 @@ def essai_personnes(bilan, gestion, applications):
                    applications.nextcloud_connexion(ident, mot or '') == 200,
                    'la personne ajoutée se connecte à Mes photos et à Mes fichiers')
     element = next(e for e in gestion.carte('personnes')['elements'] if e['titre'] == PRENOM)
+    # Deux téléphones déjà connectés à Mes fichiers : l'un par le QR code (mot de passe d'application
+    # fait sans le mot de passe de la personne), l'autre en tapant le mot de passe dans l'application.
+    # Comme dans Nextcloud, ce second appareil recopie le mot de passe dans le premier : les deux en
+    # gardent l'ancien, et seraient refusés sans la mise à jour de « Nouveau mot de passe ».
+    sans_mot = applications.jeton_nextcloud(ident)
+    avec_mot = applications.jeton_nextcloud(ident, mot)
+    debut = time.monotonic()
     code, reponse, _ = gestion.faire('personnes', 'mot_de_passe', element['id'])
+    duree = time.monotonic() - debut
     nouveau = mot_de_la_fiche(reponse)
+    applications.freiner_nextcloud()
+    vieillis = applications.vieillir_jetons_nextcloud(ident)
+    restes = [applications.nextcloud_connexion(ident, j) if len(j) == 72 else 0 for j in (sans_mot, avec_mot)]
+    verifies = applications.jetons_verifies(ident)
+    liste = json.loads(applications.occ('user:auth-tokens:list', '--output=json', ident) or '[]')
+    provisoire = any(str(j.get('name', '')).startswith('HAKO, après le nouveau mot de passe') for j in liste)
+    bilan.verifier(vieillis == 2 and restes == [200, 200] and verifies == 2 and not provisoire,
+                   f'nouveau mot de passe : les téléphones déjà connectés à Mes fichiers le restent '
+                   f'({restes}, {verifies} sur {vieillis} revérifiés, geste en {duree:.0f} s)')
+    for jeton in liste:
+        if jeton.get('name') == 'essai-appareil':
+            applications.occ('user:auth-tokens:delete', ident, str(jeton['id']))
     applications.freiner_nextcloud()
     bilan.verifier(code == 200 and nouveau and nouveau != mot and
                    applications.immich(ident, nouveau)[0] == 201 and

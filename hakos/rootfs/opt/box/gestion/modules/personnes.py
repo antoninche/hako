@@ -8,7 +8,8 @@ photos reçues), et les gestes de la personne responsable :
                 comptes.py (Immich._retirer : adresse et étiquette libérées, puis suppression forcée :
                 le compte est neuf, sans photo) ; réponse : la fiche ;
   mot_de_passe  fiche perdue, pour chacun : Nextcloud d'abord (occ user:resetpassword
-                --password-from-env, ou user:add si le compte des fichiers manque), puis Immich
+                --password-from-env, ou user:add si le compte des fichiers manque ; les appareils déjà
+                connectés à Mes fichiers sont mis à jour, voir _garder_appareils), puis Immich
                 (PATCH /api/admin/users/{id}) ; si Immich refuse après Nextcloud, le mot de passe reste
                 en mémoire 15 minutes et le geste suivant finit avec le même ; réponse : la fiche ;
   retirer       pas un administrateur ; confirmé en tapant le prénom ; Immich DELETE sans force
@@ -110,8 +111,14 @@ MESSAGES_PRENOM = {
 }
 NOTE_FICHE = ('Le mot de passe s’écrit en minuscules, avec les tirets (-), sans espace. L’identifiant '
               'ressemble à une adresse e-mail, mais n’en est pas une.')
-NOTE_NOUVEAU = ('L’ancien mot de passe ne marche plus. Les téléphones déjà connectés le restent. '
+TELEPHONES_RESTENT = 'Les téléphones déjà connectés le restent.'
+TELEPHONES_SECOURS = 'Si un téléphone ou un ordinateur redemande le mot de passe, tapez celui-ci.'
+NOTE_NOUVEAU = ('L’ancien mot de passe ne marche plus. {telephones}'
                 'Notez ce mot de passe sur la fiche de secours.')
+# Mot de passe d'application provisoire de _garder_appareils : il ne vit que le temps d'un geste. Son
+# nom paraît dans l'activité de Mes fichiers (« Un administrateur a créé un mot de passe d'application
+# pour une session nommée … ») : il doit rassurer.
+NOM_RATTRAPAGE = 'HAKO, après le nouveau mot de passe (retiré aussitôt)'
 NOTE_RESPONSABLE = ' Il sert aussi à ouvrir «\u00a0Gérer ma HAKO\u00a0».'
 TITRE_EFFACEMENT = 'Effacement d’une personne retirée'
 
@@ -586,6 +593,46 @@ def _defaire_creation(ctx, ident, identifiant, avant):
         ctx.journal(f'attention : personnes : compte des fichiers pas défait ({erreur})')
 
 
+def _garder_appareils(ctx, identifiant, mot):
+    """Après occ user:resetpassword : les appareils déjà connectés à Mes fichiers le restent.
+
+    resetpassword change le mot de passe du compte sans toucher aux mots de passe d'application. Ceux
+    qui gardent une copie de l'ancien (appareil connecté en tapant son mot de passe, ou QR code après une
+    connexion par mot de passe) seraient refusés à leur vérification suivante, au plus 5 minutes après :
+    l'application redemanderait le mot de passe. Un mot de passe d'application créé avec le nouveau mot
+    recopie celui-ci dans tous les autres et lève leur refus (Nextcloud 35.0.4 :
+    PublicKeyTokenProvider::generateToken, puis updatePasswords). Il est retiré aussitôt, avec ceux
+    qu'une fois précédente aurait laissés ; sa sortie (qui le contient) n'est pas gardée. Rend False si
+    la mise à jour n'a pas pu se faire.
+
+    Limites connues, laissées telles quelles (la fiche dit toujours quoi faire si le mot de passe est
+    redemandé) : un appareil vérifié dans les quelques secondes entre les deux commandes peut rester
+    refusé ; les navigateurs ouverts sur Mes fichiers sont déconnectés (Nextcloud efface exprès leurs
+    sessions) ; un occ trop long peut créer le mot de passe provisoire après son retrait, il reste alors,
+    inutilisable (personne ne l'a lu), jusqu'au nouveau mot de passe suivant.
+    """
+    fait = True
+    try:
+        occ(ctx, 'user:auth-tokens:add', '--password-from-env', '--name', NOM_RATTRAPAGE, identifiant,
+            mot=mot, quoi='mise à jour des appareils')
+    except Echec as erreur:
+        ctx.journal(f'attention : personnes : appareils pas mis à jour ({erreur})')
+        fait = False
+    # Même après un Echec : un occ trop long a pu le créer déjà.
+    try:
+        liste = json.loads(occ(ctx, 'user:auth-tokens:list', '--output=json', identifiant,
+                               quoi='liste des appareils') or '[]')
+        for jeton in liste if isinstance(liste, list) else []:
+            if isinstance(jeton, dict) and jeton.get('name') == NOM_RATTRAPAGE and type(jeton.get('id')) is int:
+                occ(ctx, 'user:auth-tokens:delete', identifiant, str(jeton['id']),
+                    quoi='retrait du mot de passe provisoire')
+    except Echec as erreur:
+        ctx.journal(f'attention : personnes : mot de passe provisoire pas retiré ({erreur})')
+    except ValueError:
+        ctx.journal('attention : personnes : mot de passe provisoire pas retiré (liste illisible)')
+    return fait
+
+
 def _nouveau_mot(ctx, ident):
     utilisateur = _trouver(lire_utilisateurs(ctx, supprimes=False), ident)
     prenom = prenom_de(utilisateur)
@@ -594,10 +641,12 @@ def _nouveau_mot(ctx, ident):
     garde = _SUSPENS.get(ident)
     suspens = garde is not None and garde[1] > maintenant
     mot = garde[0] if suspens else foyer.tirer_mot_de_passe(mots())
+    appareils_gardes = True
     try:
         if identifiant in comptes_fichiers(ctx):
             occ(ctx, 'user:resetpassword', '--password-from-env', identifiant, mot=mot,
                 quoi='nouveau mot de passe')
+            appareils_gardes = _garder_appareils(ctx, identifiant, mot)
         else:
             # Compte des fichiers qui manque (création défaite à moitié) : il est refait ici.
             options = ['--group', comptes.GROUPE_ADMIN] if utilisateur.get('isAdmin') else []
@@ -620,7 +669,9 @@ def _nouveau_mot(ctx, ident):
                                      'passe.') from None
     _SUSPENS.pop(ident, None)
     ctx.historique('nouveau mot de passe donné')
-    note = NOTE_NOUVEAU + (NOTE_RESPONSABLE if utilisateur.get('isAdmin') else '')
+    note = NOTE_NOUVEAU.format(telephones=(TELEPHONES_RESTENT + ' ' if appareils_gardes else '')
+                               + TELEPHONES_SECOURS + ' ')
+    note += NOTE_RESPONSABLE if utilisateur.get('isAdmin') else ''
     return {'message': f'Voici le nouveau mot de passe de {prenom}.',
             'fiche': fiche(f'Nouveau mot de passe de {prenom}', prenom, identifiant, mot, note)}
 
