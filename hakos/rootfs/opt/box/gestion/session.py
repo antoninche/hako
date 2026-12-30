@@ -147,6 +147,11 @@ class ImmichSession:
         self._jeton = jeton
         self.id_compte = id_compte
 
+    @property
+    def empreinte(self):
+        """Empreinte SHA-256 du jeton (hexadécimal), comme Immich la garde dans sa table session."""
+        return hashlib.sha256(self._jeton.encode()).hexdigest()
+
     def appel(self, methode, chemin, corps=None, delai=60):
         """Rend (code HTTP, corps JSON ou None), comme comptes.Immich.appel."""
         return self._immich.appel(methode, chemin, corps, jeton=self._jeton, delai=delai)

@@ -5,7 +5,7 @@ RACINE := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 # Image à vérifier pour « make verifier-image IMAGE=deploy/… » (facultatif).
 IMAGE ?=
 
-.PHONY: aide images modeles build build-dev build-prod lint verifier-image clean
+.PHONY: aide images modeles build build-dev build-prod signer lint verifier-image clean
 
 aide:
 	@echo "HakOS : construction de l'image système de la box HAKO."
@@ -15,6 +15,7 @@ aide:
 	@echo "  make build-dev       construit l'image de l'équipe (SSH par clé), dans deploy/"
 	@echo "  make build-prod      construit l'image des clients (aucun accès), dans deploy/"
 	@echo "  make build           comme make build-prod"
+	@echo "  make signer          signe deploy/SHA256SUMS avec la clé des commits (exigé pour une image prod)"
 	@echo "  make lint            contrôles qualité : shellcheck, fichiers compose, secrets"
 	@echo "  make verifier-image  vérifie une image construite (IMAGE=deploy/… pour en choisir une)"
 	@echo "  make clean           supprime deploy/ et images/ après confirmation (jamais local/)"
@@ -32,6 +33,9 @@ build-prod:
 	@"$(RACINE)/scripts/construire.sh" prod
 
 build: build-prod
+
+signer:
+	@"$(RACINE)/scripts/signer-images.sh"
 
 lint:
 	@"$(RACINE)/scripts/verifier-qualite.sh"

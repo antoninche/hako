@@ -225,6 +225,7 @@ toutes=(*.img.xz)
 textes=(*.log *.info *.json *.txt)
 shopt -u nullglob
 shasum -a 256 "${toutes[@]}" >SHA256SUMS
+rm -f SHA256SUMS.sig   # ne vaut plus : scripts/signer-images.sh après la dernière construction
 # Le mot de passe du compte ne doit apparaître dans aucun journal ni fichier texte produit.
 if [ ${#textes[@]} -gt 0 ] && grep -qF -f <(printf '%s\n' "$mot_de_passe") "${textes[@]}"; then
 	erreur "le mot de passe du compte apparaît dans un fichier texte de deploy/ : ne pas diffuser ce dossier, trouver la fuite."

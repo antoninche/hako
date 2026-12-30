@@ -19,7 +19,8 @@
 set -euo pipefail
 
 RACINE="$(cd -- "$(dirname -- "$0")/.." && pwd)"
-SHELLCHECK_IMAGE=koalaman/shellcheck:v0.11.0
+# Figée par son empreinte : une étiquette peut être déplacée sur le Docker Hub.
+SHELLCHECK_IMAGE=koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d
 # Lignes que le premier démarrage ajoute au .env d'Immich selon la mémoire de la box.
 LIGNE_SANS_ML="IMMICH_CONFIG_MACHINE_LEARNING_ENABLED=false"
 LIGNE_ML="COMPOSE_PROFILES=ml"

@@ -10,7 +10,8 @@ la requête (psql la met entre apostrophes et l'échappe) ; aucune valeur n'est 
 Le mot de passe de la base n'est jamais lu : psql se connecte par le socket local du conteneur.
 ctx.immich_sql est en lecture seulement : la requête est précédée de
 « SET default_transaction_read_only = on; », et la base refuse toute écriture (garde contre une
-erreur, pas contre un module malveillant). Seules les clés temporaires écrivent, par BaseImmich.sql.
+erreur, pas contre un module malveillant). Seules les clés temporaires et la déconnexion des appareils
+(immich_fermer_sessions) écrivent, par BaseImmich.sql.
 
 Clé d'API temporaire (immich_cle) : un secret tiré au hasard, du même format que ceux d'Immich
 (32 octets en base64, sans « + », « / » ni « = »), gardé en mémoire seulement ; la base reçoit son
@@ -54,6 +55,11 @@ SQL_CLE_CREER = ("INSERT INTO api_key (name, key, \"userId\", permissions) "
                  "VALUES (:'nom', decode(:'empreinte', 'hex'), :'compte', "
                  "string_to_array(:'permissions', ',')::character varying[]) RETURNING id;")
 SQL_CLE_RETIRER = "DELETE FROM api_key WHERE id = :'id' RETURNING id;"
+# Déconnecter les appareils d'un compte : la table session garde l'empreinte SHA-256 du jeton (bytea,
+# lu dans la base de la VM, Immich v4.0.1) ; session_sync_checkpoint et les sessions filles partent avec
+# (ON DELETE CASCADE). La session de « Gérer ma HAKO » (garder) reste.
+SQL_SESSIONS_FERMER = ("DELETE FROM session WHERE \"userId\" = :'compte' "
+                       "AND token <> decode(:'garder', 'hex') RETURNING id;")
 SQL_CLES_RESTEES = ("DELETE FROM api_key WHERE name LIKE 'hakos-%' AND name NOT LIKE :'garder' "
                     "RETURNING id;")
 
@@ -179,6 +185,13 @@ class BaseImmich:
         finally:
             self._retirer(ident)
 
+    def fermer_sessions(self, id_compte, garder):
+        """Retire les sessions d'un compte, sauf celle dont le jeton a l'empreinte garder ; rend leur nombre."""
+        compte = str(uuid.UUID(str(id_compte)))
+        if not re.fullmatch(r'[0-9a-f]{64}', garder or ''):
+            raise ValueError('empreinte de session hors format')
+        return len(self.sql(SQL_SESSIONS_FERMER, compte=compte, garder=garder))
+
     @property
     def cles_en_attente(self):
         """Vrai s'il reste des clés que la base a refusé de retirer."""
@@ -235,6 +248,11 @@ class Contexte:
     def immich_cle(self, id_compte, permissions, nom='gestion'):
         """« with ctx.immich_cle(id, ['asset.upload'], 'import') as cle: » ; retirée à la sortie."""
         return self._base.cle(id_compte, permissions, nom)
+
+    def immich_fermer_sessions(self, id_compte):
+        """Déconnecte tous les appareils d'un compte d'Immich, sauf la session de « Gérer ma HAKO »."""
+        garder = self.immich.empreinte if self.immich is not None else '0' * 64
+        return self._base.fermer_sessions(id_compte, garder)
 
     def historique(self, mot, **nombres):
         """Ligne de « Ce qui s'est passé » : mot fixe et nombres, sans prénom ni nom de fichier."""

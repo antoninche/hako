@@ -140,6 +140,16 @@ if [ -n "$ligne" ] && (cd "$dossier" && printf '%s\n' "$ligne" | sha256sum -c --
 else
 	echec "empreinte de $nom absente de SHA256SUMS ou fausse"
 fi
+# Signature de SHA256SUMS (scripts/signer-images.sh) : exigée pour une image prod.
+if [ -f "$dossier/SHA256SUMS.sig" ] && ssh-keygen -Y verify -f "$RACINE/signataires" \
+	-I '171429095+antoninche@users.noreply.github.com' -n hakos-images -s "$dossier/SHA256SUMS.sig" \
+	<"$dossier/SHA256SUMS" >/dev/null 2>&1; then
+	ok "SHA256SUMS signé par une clé du fichier signataires"
+elif [[ "$nom" == *-hakos-prod.img.xz ]]; then
+	echec "SHA256SUMS sans signature valable (scripts/signer-images.sh) : une image prod doit être signée"
+else
+	echo "NOTE    SHA256SUMS non signé (accepté pour une image dev)"
+fi
 
 # xz n'est pas installé dans la VM Colima : le module lzma de Python le remplace.
 echo "Décompression dans la VM…"

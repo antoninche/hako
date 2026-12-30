@@ -13,6 +13,11 @@ work/
 *.tar
 *.tar.*
 
+# Documents de l'équipe, gardés sur le Mac seulement
+/docs/
+/spikes/
+/CHANGELOG.md
+
 # Secrets et fichiers locaux : clés SSH, mots de passe, fichiers d'environnement
 /local/
 *.env

@@ -124,6 +124,8 @@ class DockerEssai:
             if self.refuser_retrait:
                 return subprocess.CompletedProcess(arguments, 2, '', 'ERROR: connexion perdue')
             sortie = f'{ID_CLE}\0' if "id = :'id'" in texte else ''
+        elif 'DELETE FROM session' in texte:
+            sortie = '5d1c0a3e-0000-4000-8000-000000000001\0'
         erreur = 'ERROR: valeur citée ici' if self.code else ''
         return subprocess.CompletedProcess(arguments, self.code, sortie, erreur)
 

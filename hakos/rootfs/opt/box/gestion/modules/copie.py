@@ -186,8 +186,11 @@ ACTION_DEBRANCHER = {'id': 'debrancher', 'libelle': 'Débrancher le disque', 'st
                      'confirmer': None, 'champs': []}
 FIN_PAS_FERME = (f'Ne débranchez pas encore le disque{ESPACE}: dans une minute, appuyez sur '
                  f'«{ESPACE}Débrancher le disque{ESPACE}».')
+# Les bases d'Immich et de Nextcloud sont copiées en entier : la liste des comptes et les empreintes
+# des mots de passe y sont, pour qu'une remise rende à chacun le sien.
 SANS_PROTECTION = (f'Ce disque n’aura pas de mot de passe{ESPACE}: une personne qui l’emporte peut voir '
-                     'vos photos. Rangez-le dans un endroit sûr, pas à côté de la HAKO.')
+                     'vos photos, vos fichiers et la liste de vos comptes. Rangez-le dans un endroit sûr, '
+                     'pas à côté de la HAKO.')
 AIDE_NOM = f'Pour le reconnaître, par exemple «{ESPACE}Chez mamie{ESPACE}». Vous pouvez laisser vide.'
 AUCUN = 'aucun'
 BASES_RATEES = ('Ce qu’il faut pour tout remettre n’a pas pu être copié en entier. La HAKO réessaiera à la '

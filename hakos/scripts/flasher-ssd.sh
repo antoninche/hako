@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Écrit une image MaBox OS sur un SSD branché au Mac (boîtier USB), avec garde-fous :
-# - l'image doit avoir l'empreinte attendue (fichier SHA256SUMS de son dossier) ;
+# - l'image doit avoir l'empreinte attendue (fichier SHA256SUMS de son dossier) ; pour une image prod,
+#   SHA256SUMS doit être signé (SHA256SUMS.sig, scripts/signer-images.sh) par une clé du fichier
+#   signataires du dépôt ;
 # - le disque doit être un disque entier, externe et physique, jamais celui du Mac, et sans
 #   partition Apple (APFS, HFS+) : un tel disque est un disque de Mac ou de sauvegarde Time Machine ;
 # - il faut retaper l'identifiant du disque pour confirmer, et le disque est revérifié juste avant
@@ -19,6 +21,8 @@
 set -euo pipefail
 
 MIO=1048576
+RACINE="$(cd -- "$(dirname -- "$0")/.." && pwd)"
+SIGNATAIRE='171429095+antoninche@users.noreply.github.com'
 
 usage() {
 	echo "Usage : $0 [--simulation] [--dev] <image.img.xz> <diskN>" >&2
@@ -59,7 +63,7 @@ case "$(basename "$image")" in
 		;;
 	*) erreur "nom d'image inattendu : seules image_<date>-hakos-prod.img.xz (et, avec --dev, …-hakos-dev.img.xz) s'écrivent." ;;
 esac
-for outil in diskutil plutil xz shasum od mktemp; do
+for outil in diskutil plutil xz shasum od mktemp ssh-keygen; do
 	command -v "$outil" >/dev/null 2>&1 || erreur "$outil introuvable."
 done
 # Chemin absolu : sous sudo, un autre « dd » du PATH (GNU coreutils) refuserait bs=4m.
@@ -86,6 +90,14 @@ echo "1/5 Empreinte de l'image"
 ligne="$(awk -v n="$nom" '$2 == n || $2 == "*" n' "$dossier/SHA256SUMS")"
 [ -n "$ligne" ] || erreur "$nom n'est pas listé dans SHA256SUMS."
 (cd "$dossier" && printf '%s\n' "$ligne" | shasum -a 256 -c -) || erreur "empreinte fausse : image abîmée ou modifiée."
+if [ -f "$dossier/SHA256SUMS.sig" ] && ssh-keygen -Y verify -f "$RACINE/signataires" -I "$SIGNATAIRE" \
+	-n hakos-images -s "$dossier/SHA256SUMS.sig" <"$dossier/SHA256SUMS" >/dev/null 2>&1; then
+	echo "SHA256SUMS signé par l'équipe."
+elif [ "$profil" = prod ]; then
+	erreur "SHA256SUMS n'a pas de signature valable de l'équipe (SHA256SUMS.sig) : une image prod doit être signée (scripts/signer-images.sh)."
+else
+	echo "Attention : SHA256SUMS n'est pas signé (accepté pour une image dev)."
+fi
 
 taille="$(xz --robot --list "$image" | awk '$1 == "totals" {print $5}')"
 [[ "$taille" =~ ^[0-9]+$ ]] && [ "$taille" -ge $((2 * MIO)) ] && [ $((taille % MIO)) -eq 0 ] ||

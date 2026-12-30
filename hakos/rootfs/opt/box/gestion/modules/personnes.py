@@ -12,6 +12,10 @@ photos reçues), et les gestes de la personne responsable :
                 connectés à Mes fichiers sont mis à jour, voir _garder_appareils), puis Immich
                 (PATCH /api/admin/users/{id}) ; si Immich refuse après Nextcloud, le mot de passe reste
                 en mémoire 15 minutes et le geste suivant finit avec le même ; réponse : la fiche ;
+  deconnecter   appareils perdus ou à couper : toutes les sessions du compte d'Immich (base, sauf celle de
+                « Gérer ma HAKO ») et tous les jetons du compte de Nextcloud (occ user:auth-tokens:list
+                puis :delete : mots de passe d'application et sessions des navigateurs) ; le mot de
+                passe ne change pas ; refait sans risque si une moitié a échoué ;
   retirer       pas un administrateur ; confirmé en tapant le prénom ; Immich DELETE sans force
                 (Immich garde tout 7 jours, user.deleteDelay, puis l'efface lui-même la nuit), puis
                 occ user:disable ; si Nextcloud refuse, Immich est rendu (restore) ;
@@ -42,7 +46,8 @@ Lit : l'API d'Immich par la session (GET /api/admin/users?withDeleted=true, GET
 d'un compte retiré, pour la veille), occ user:list --output=json, reglages.json.
 Écrit : reglages.json (« personnes.retraits » : liste de {id du compte d'Immich, identifiant, date du
 retrait} ; « personnes.essai_effacement » : date d'un effacement raté, pour attendre 30 minutes),
-journal.json par ctx.historique (« personne ajoutée », « nouveau mot de passe donné », « personne
+journal.json par ctx.historique (« personne ajoutée », « nouveau mot de passe donné », « appareils
+déconnectés », « personne
 retirée », « retrait annulé », « personne effacée »). Un mot de passe ne passe que par la mémoire, le
 corps des requêtes vers Immich (127.0.0.1) et l'environnement de « docker exec » (NC_PASS, que
 --password-from-env lit avant OC_PASS) ; jamais la ligne de commande, le disque ni le journal. Le
@@ -414,7 +419,16 @@ def _actions_personne(utilisateur, prenom, libelle=None):
     actions = [{'id': 'mot_de_passe', 'libelle': 'Nouveau mot de passe', 'style': 'normal', 'champs': [],
                 'annulable': f'Nouveau mot de passe pour {prenom}',
                 'confirmer': {'titre': f'Donner un nouveau mot de passe à {prenom}', 'texte': texte,
-                              'bouton': 'Créer un nouveau mot de passe'}}]
+                              'bouton': 'Créer un nouveau mot de passe'}},
+               {'id': 'deconnecter', 'libelle': 'Déconnecter ses appareils', 'style': 'normal', 'champs': [],
+                'annulable': f'Déconnexion des appareils de {prenom}',
+                'confirmer': {'titre': f'Déconnecter les appareils de {prenom}',
+                              'bouton': 'Déconnecter ses appareils',
+                              'texte': (f'Les téléphones, ordinateurs et navigateurs connectés aux photos '
+                                        f'et aux fichiers de {prenom} devront se reconnecter avec son mot '
+                                        'de passe. Son mot de passe ne change pas. Si un appareil a été '
+                                        'perdu ou volé, donnez aussi un nouveau mot de passe.'
+                                        + (' Cette page reste ouverte.' if responsable else ''))}}]
     if not responsable:
         actions.append({'id': 'retirer', 'libelle': 'Retirer', 'style': 'danger', 'champs': [],
                         'annulable': f'Retrait de {prenom}',
@@ -491,6 +505,8 @@ def agir(ctx, carte, action, element, champs):
             return _ajouter(ctx, (champs or {}).get('prenom', ''))
         if element is not None and action == 'mot_de_passe':
             return _nouveau_mot(ctx, element)
+        if element is not None and action == 'deconnecter':
+            return _deconnecter(ctx, element)
         if element is not None and action == 'retirer':
             return _retirer(ctx, element)
         if element is not None and action == 'annuler':
@@ -694,6 +710,60 @@ def _nouveau_mot(ctx, ident):
     note += NOTE_RESPONSABLE if utilisateur.get('isAdmin') else ''
     return {'message': f'Voici le nouveau mot de passe de {prenom}.',
             'fiche': fiche(f'Nouveau mot de passe de {prenom}', prenom, identifiant, mot, note)}
+
+
+def _deconnecter_fichiers(ctx, identifiant, telephones):
+    """Retire tous les jetons du compte de Nextcloud ; rend (nombre retiré, vrai s'il en reste).
+
+    Un jeton d'effacement à distance reste : Nextcloud le retire lui-même après l'effacement. La liste
+    est relue après : delete ne dit pas s'il a retiré quelque chose. Nextcloud garde un jeton en mémoire
+    (APCu) quelques secondes : dans la VM, un jeton retiré marchait encore 5 s après, plus 35 s après.
+    """
+    if identifiant not in comptes_fichiers(ctx):
+        ctx.journal('attention : personnes : pas de compte des fichiers à déconnecter')
+        return 0, False
+    # Verrou de la carte des téléphones : aucun QR code ne se crée pendant ce temps, et ses relevés
+    # suivent ce qui reste.
+    with telephones.verrou():
+        jetons = telephones.lister(ctx, identifiant)
+        cibles = {i for i, j in jetons.items() if j['type'] != telephones.TYPE_EFFACEMENT}
+        for cible in sorted(cibles):
+            try:
+                telephones.retirer(ctx, identifiant, cible)
+            except Echec as erreur:
+                ctx.journal(f'personnes : appareil des fichiers pas retiré ({erreur})')
+        lu_a = ctx.maintenant()
+        apres = telephones.lister(ctx, identifiant)
+        telephones.garder_releves(ctx, identifiant, apres, lu_a, sous_verrou=True)
+    restes = cibles & set(apres)
+    return len(cibles - restes), bool(restes)
+
+
+def _deconnecter(ctx, ident):
+    utilisateur = _trouver(lire_utilisateurs(ctx, supprimes=False), ident)
+    prenom = prenom_de(utilisateur)
+    identifiant = _identifiant_de(utilisateur)
+    try:
+        photos = ctx.immich_fermer_sessions(ident)
+    except Echec as erreur:
+        ctx.journal(f'personnes : appareils des photos pas déconnectés ({erreur})')
+        raise Refus(500, 'echec', f'La HAKO n’a pas pu déconnecter les appareils de {prenom}. '
+                                  'Réessayez dans un moment.') from None
+    import telephones   # ici : telephones importe ce module
+    try:
+        fichiers, restes = _deconnecter_fichiers(ctx, identifiant, telephones)
+    except Echec as erreur:
+        ctx.journal(f'personnes : appareils des fichiers pas déconnectés ({erreur})')
+        restes = True
+    if restes:
+        raise Refus(500, 'a_moitie', f'Les appareils de {prenom} sont déconnectés des photos, pas encore '
+                                     f'tous des fichiers. Appuyez de nouveau sur «{ESPACE}Déconnecter ses '
+                                     f'appareils{ESPACE}».') from None
+    ctx.historique('appareils déconnectés', photos=photos, fichiers=fichiers)
+    if photos + fichiers == 0:
+        return {'message': f'Aucun appareil de {prenom} n’était connecté.'}
+    return {'message': f'Les appareils de {prenom} sont déconnectés. Pour s’en servir de nouveau, il faudra '
+                       'se reconnecter avec son mot de passe.'}
 
 
 def _retirer(ctx, ident):

@@ -5,6 +5,10 @@
 .env
 .env.*
 
+# Documents privés de l'entreprise et brouillons, jamais dans le dépôt
+/entreprise
+/brouillons/
+
 # Fichiers de travail
 .DS_Store
 *.log

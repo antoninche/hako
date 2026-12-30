@@ -103,6 +103,7 @@ if [ ${#images[@]} -eq 0 ]; then
 	exit 1
 fi
 shasum -a 256 "${images[@]}" >SHA256SUMS
+rm -f SHA256SUMS.sig
 echo "Construction terminée en $((duree / 60)) min $((duree % 60)) s."
 ls -lh "${images[@]}" SHA256SUMS
 

@@ -113,6 +113,8 @@ class MaisonNextcloud:
         self.commandes = []          # (arguments, mot donné ?)
         self.pannes = set()          # commandes refusées (« user:add »…)
         self.jetons = {}             # id → (identifiant, nom, mot de passe gardé dans le jeton)
+        self.types = {}              # id → type du jeton (1 si absent ; 2 : effacement à distance)
+        self.delete_muet = False     # user:auth-tokens:delete répond sans rien retirer
         self._suivant = 10
         self.add_puis_trop_long = False   # auth-tokens:add crée le jeton puis « dépasse son délai »
 
@@ -141,10 +143,10 @@ class MaisonNextcloud:
                         self.jetons[i] = (compte, nom, mot)
             return f'app password:\n{"S" * 72}\n'
         if commande == 'user:auth-tokens:list':
-            return json.dumps([{'id': i, 'name': nom, 'type': 1} for i, (compte, nom, _) in self.jetons.items()
-                               if compte == cible])
+            return json.dumps([{'id': i, 'name': nom, 'type': self.types.get(i, 1)}
+                               for i, (compte, nom, _) in self.jetons.items() if compte == cible])
         if commande == 'user:auth-tokens:delete':
-            if self.jetons.get(int(arguments[2]), ('',))[0] == arguments[1]:
+            if not self.delete_muet and self.jetons.get(int(arguments[2]), ('',))[0] == arguments[1]:
                 del self.jetons[int(arguments[2])]
             return ''
         if commande == 'user:add':
@@ -185,6 +187,7 @@ class BaseEssai:
         self.immich = immich
         self.envois = []
         self.panne = False
+        self.sessions = {}           # id du compte d'Immich → empreintes des jetons de ses sessions
 
     def lire(self, requete, *valeurs, **nommees):
         if self.panne:
@@ -199,9 +202,20 @@ class BaseEssai:
     def cle(self, id_compte, permissions, nom='gestion'):
         raise AssertionError('le module personnes n’utilise pas de clé temporaire')
 
+    def fermer_sessions(self, id_compte, garder):
+        if self.panne:
+            raise Echec('base des photos : requête refusée (code 2)')
+        avant = self.sessions.get(id_compte, [])
+        self.sessions[id_compte] = [e for e in avant if e == garder]
+        return len(avant) - len(self.sessions[id_compte])
+
+
+EMPREINTE_PAGE = 'ab' * 32      # empreinte du jeton d'Immich de la session de « Gérer ma HAKO »
+
 
 class SessionEssai:
     def __init__(self, immich):
+        immich.empreinte = EMPREINTE_PAGE
         self.immich = immich
         self.id_compte = ID_RESPONSABLE
         self.prenom = 'Léa'
@@ -265,12 +279,14 @@ class Personnes(unittest.TestCase):
         self.assertIn('1\u202f204 photos et 56 vidéos (12\u00a0Go).', lea['texte'])
         self.assertIn('Dernières photos reçues\u00a0: il y a 3\u00a0jours.', lea['texte'])
         self.assertIn('Aucune photo pour l’instant.', tom['texte'])
-        self.assertEqual([a['id'] for a in lea['actions']], ['mot_de_passe'])
-        self.assertEqual([a['id'] for a in tom['actions']], ['mot_de_passe', 'retirer'])
-        self.assertEqual(tom['actions'][1]['confirmer']['taper'], 'Tom')
-        # Les deux grosses actions partent après le compte à rebours de la page (« Annuler »).
+        self.assertEqual([a['id'] for a in lea['actions']], ['mot_de_passe', 'deconnecter'])
+        self.assertEqual([a['id'] for a in tom['actions']], ['mot_de_passe', 'deconnecter', 'retirer'])
+        self.assertEqual(tom['actions'][2]['confirmer']['taper'], 'Tom')
+        # Les grosses actions partent après le compte à rebours de la page (« Annuler »).
         self.assertEqual([a.get('annulable') for a in tom['actions']],
-                         ['Nouveau mot de passe pour Tom', 'Retrait de Tom'])
+                         ['Nouveau mot de passe pour Tom', 'Déconnexion des appareils de Tom', 'Retrait de Tom'])
+        self.assertIn('Cette page reste ouverte.', lea['actions'][1]['confirmer']['texte'])
+        self.assertNotIn('Cette page', tom['actions'][1]['confirmer']['texte'])
         self.assertEqual([a['id'] for a in carte['actions']], ['ajouter'])
         json.dumps(carte)
 
@@ -279,7 +295,7 @@ class Personnes(unittest.TestCase):
         self.immich.ajouter(ID_ZOE, 'tom2@hako.local', 'Tom', label='tom2')
         carte, = personnes.cartes(self.ctx())
         tom = carte['elements'][1]
-        texte = tom['actions'][1]['confirmer']['texte']
+        texte = tom['actions'][2]['confirmer']['texte']
         self.assertIn('Pensez à copier ses photos avant\u00a0: branchez une clé ou un disque, puis dans '
                       'Photos, «\u00a0Copier des photos sur ce disque\u00a0», «\u00a0Toutes les photos de '
                       'Tom (tom)\u00a0».', texte)
@@ -441,6 +457,75 @@ class Personnes(unittest.TestCase):
         self.assertIn(personnes.TELEPHONES_RESTENT, reponse['fiche']['note'])
         self.assertTrue(any('mot de passe provisoire pas retiré' in ligne for ligne in self.lignes))
 
+    # Déconnecter ses appareils -----------------------------------------------------------------------
+
+    def test_deconnecter_coupe_photos_et_fichiers_d_une_seule_personne(self):
+        import telephones
+        self.base.sessions = {ID_TOM: ['01' * 32, '02' * 32], ID_RESPONSABLE: ['03' * 32]}
+        self.nextcloud.comptes['tom@hako.local']['mot'] = 'mot-de-tom'
+        tape = self.nextcloud.appareil('tom@hako.local', 'mot-de-tom')
+        qr = self.nextcloud.appareil('tom@hako.local', None)
+        efface = self.nextcloud.appareil('tom@hako.local', None)
+        self.nextcloud.types[efface] = telephones.TYPE_EFFACEMENT
+        de_lea = self.nextcloud.appareil('lea@hako.local', None)
+        quand = self.horloge().isoformat(timespec='seconds')   # tout neuf, mais son jeton est connu
+        self.reglages.ecrire(telephones.CLE_JETONS, [
+            {'compte': 'tom@hako.local', 'jeton': qr, 'nom': telephones.PREFIXE + ' le 1er', 'cree': quand},
+            {'compte': 'lea@hako.local', 'jeton': de_lea, 'nom': telephones.PREFIXE + ' le 2', 'cree': quand},
+            # Création trop longue (occ add continue dans le conteneur) : son jeton viendra peut-être.
+            {'compte': 'tom@hako.local', 'jeton': None, 'nom': telephones.PREFIXE + ' le 3', 'cree': quand}])
+        reponse = self.agir('deconnecter', ID_TOM)
+        self.assertEqual(reponse, {'message': 'Les appareils de Tom sont déconnectés. Pour s’en servir de '
+                                              'nouveau, il faudra se reconnecter avec son mot de passe.'})
+        self.assertEqual(self.base.sessions[ID_TOM], [])
+        self.assertEqual(self.base.sessions[ID_RESPONSABLE], ['03' * 32])
+        self.assertEqual(sorted(self.nextcloud.jetons), sorted([efface, de_lea]))
+        self.assertNotIn(tape, self.nextcloud.jetons)
+        self.assertEqual(self.nextcloud.comptes['tom@hako.local']['mot'], 'mot-de-tom')   # inchangé
+        self.assertEqual([(r['compte'], r['jeton']) for r in telephones.releves(self.ctx())],
+                         [('lea@hako.local', de_lea), ('tom@hako.local', None)])
+        self.assertEqual(self.mots_historique(), ['appareils déconnectés'])
+        self.assertEqual(self.historique.dernieres(1)[0]['nombres'], {'photos': 2, 'fichiers': 2})
+        self.assert_journal_propre('mot-de-tom')
+
+    def test_deconnecter_la_responsable_garde_cette_page(self):
+        self.base.sessions = {ID_RESPONSABLE: [EMPREINTE_PAGE, '04' * 32]}
+        self.agir('deconnecter', ID_RESPONSABLE)
+        self.assertEqual(self.base.sessions[ID_RESPONSABLE], [EMPREINTE_PAGE])
+
+    def test_deconnecter_sans_appareil(self):
+        reponse = self.agir('deconnecter', ID_TOM)
+        self.assertEqual(reponse, {'message': 'Aucun appareil de Tom n’était connecté.'})
+
+    def test_deconnecter_photos_refusees_ne_touche_pas_aux_fichiers(self):
+        self.base.panne = True
+        jeton = self.nextcloud.appareil('tom@hako.local', None)
+        with self.assertRaises(Refus) as refus:
+            self.agir('deconnecter', ID_TOM)
+        self.assertEqual(refus.exception.code, 'echec')
+        self.assertIn(jeton, self.nextcloud.jetons)
+        self.assertEqual(self.mots_historique(), [])
+        self.assert_journal_propre()
+
+    def test_deconnecter_fichiers_a_moitie_puis_fini(self):
+        self.base.sessions = {ID_TOM: ['01' * 32]}
+        jeton = self.nextcloud.appareil('tom@hako.local', None)
+        self.nextcloud.delete_muet = True        # delete répond, mais rien n'est parti : la relecture le voit
+        with self.assertRaises(Refus) as refus:
+            self.agir('deconnecter', ID_TOM)
+        self.assertEqual(refus.exception.code, 'a_moitie')
+        self.assertEqual(self.base.sessions[ID_TOM], [])
+        self.nextcloud.delete_muet = False
+        self.nextcloud.pannes = {'user:auth-tokens:list'}
+        with self.assertRaises(Refus) as refus:
+            self.agir('deconnecter', ID_TOM)
+        self.assertEqual(refus.exception.code, 'a_moitie')
+        self.nextcloud.pannes = set()
+        self.agir('deconnecter', ID_TOM)
+        self.assertNotIn(jeton, self.nextcloud.jetons)
+        self.assertEqual(self.mots_historique(), ['appareils déconnectés'])
+        self.assert_journal_propre()
+
     def test_lignes_des_appareils_passent_dans_le_rapport(self):
         import boitier
         for panne in ('user:auth-tokens:add', 'user:auth-tokens:list', 'user:auth-tokens:delete'):
@@ -514,7 +599,7 @@ class Personnes(unittest.TestCase):
 
     def test_compte_sans_etiquette_refuse_les_gestes(self):
         self.immich.comptes[ID_TOM]['storageLabel'] = None
-        for action in ('retirer', 'mot_de_passe'):
+        for action in ('retirer', 'mot_de_passe', 'deconnecter'):
             with self.assertRaises(Refus) as refus:
                 self.agir(action, ID_TOM)
             self.assertEqual(refus.exception.code, 'hors_hako')

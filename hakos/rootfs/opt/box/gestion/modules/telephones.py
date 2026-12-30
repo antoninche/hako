@@ -491,26 +491,46 @@ def _relever_tout(ctx):
                 complet = False
                 continue
             jetons = {}       # compte effacé : ses relevés sont oubliés
-        if not _VERROU.acquire(timeout=ATTENTE_VERROU_RELEVE):
+        if not oublier_partis(ctx, compte, jetons, lu_a):
             complet = False
-            continue
-        try:
-            liste = releves(ctx)
-            garder = []
-            for releve in liste:
-                if releve['compte'] != compte:
-                    garder.append(releve)
-                    continue
-                ident = jeton_de(releve, jetons)
-                if ident is None:
-                    # Un relevé tout neuf (occ add peut prendre 180 s, hors de la liste lue) est gardé.
-                    if abs(lu_a - date_de(releve['cree'])) < RECENT:
-                        garder.append(releve)
-                    continue
-                if jetons[ident]['type'] == TYPE_EFFACEMENT:
-                    continue  # effacement à distance demandé : Nextcloud le retirera
-                garder.append({**releve, 'jeton': ident})
-            _ecrire(ctx, garder)
-        finally:
-            _VERROU.release()
     return complet
+
+
+def oublier_partis(ctx, compte, jetons, lu_a):
+    """Relevés du compte mis à jour d'après jetons (liste lue à lu_a). Faux si le verrou n'est pas venu."""
+    if not _VERROU.acquire(timeout=ATTENTE_VERROU_RELEVE):
+        return False
+    try:
+        garder_releves(ctx, compte, jetons, lu_a)
+    finally:
+        _VERROU.release()
+    return True
+
+
+def verrou():
+    """Le verrou des gestes de la carte, pour « Déconnecter ses appareils » (personnes)."""
+    return _Verrou(ATTENTE_VERROU)
+
+
+def garder_releves(ctx, compte, jetons, lu_a, sous_verrou=False):
+    """Relevés du compte d'après jetons, lus à lu_a ; verrou déjà pris.
+
+    sous_verrou : la liste a été lue verrou pris (aucune création n'a pu passer entre-temps) ; un
+    relevé dont le jeton est connu et absent est alors oublié même tout neuf.
+    """
+    garder = []
+    for releve in releves(ctx):
+        if releve['compte'] != compte:
+            garder.append(releve)
+            continue
+        ident = jeton_de(releve, jetons)
+        if ident is None:
+            # Un relevé tout neuf (occ add peut prendre 180 s, hors de la liste lue) est gardé.
+            connu = sous_verrou and releve['jeton'] is not None
+            if not connu and abs(lu_a - date_de(releve['cree'])) < RECENT:
+                garder.append(releve)
+            continue
+        if jetons[ident]['type'] == TYPE_EFFACEMENT:
+            continue  # effacement à distance demandé : Nextcloud le retirera
+        garder.append({**releve, 'jeton': ident})
+    _ecrire(ctx, garder)

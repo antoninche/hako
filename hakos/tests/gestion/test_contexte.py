@@ -89,6 +89,19 @@ class LaBase(unittest.TestCase):
                          'base des photos : commande docker impossible (FileNotFoundError)')
 
 
+    def test_fermer_sessions_garde_celle_de_la_page(self):
+        garder = hashlib.sha256(b'jeton-de-la-page').hexdigest()
+        self.assertEqual(self.base.fermer_sessions(ID_RESPONSABLE.upper(), garder), 1)
+        self.assertEqual(self.docker.valeurs(), {'ON_ERROR_STOP': '1', 'compte': ID_RESPONSABLE,
+                                                 'garder': garder})
+        self.assertEqual(self.docker.lancements[-1][1], contexte.SQL_SESSIONS_FERMER + '\n')
+        for compte, empreinte in (('pas-un-identifiant', garder), (ID_RESPONSABLE, ''),
+                                  (ID_RESPONSABLE, "x' OR '1'='1")):
+            with self.subTest(compte=compte, empreinte=empreinte), self.assertRaises(ValueError):
+                self.base.fermer_sessions(compte, empreinte)
+        self.assertEqual(len(self.docker.lancements), 1)
+
+
 class CleTemporaire(unittest.TestCase):
     def setUp(self):
         self.docker = DockerEssai()

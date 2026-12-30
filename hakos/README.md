@@ -17,10 +17,10 @@ HakOS est une image Raspberry Pi OS Lite (Debian 13 « trixie », arm64) pour Ra
 Il vous faut un Raspberry Pi 5, un SSD NVMe sur une carte M.2 pour Raspberry Pi 5, l'alimentation officielle de 27 W, un câble Ethernet relié au réseau de la maison et un ordinateur pour graver le SSD.
 
 1. **Télécharger.** Dans la [dernière release](https://github.com/antoninche/hako/releases/latest), prenez l'image `image_AAAA-MM-JJ-hakos-prod.img.xz` et le fichier `SHA256SUMS`, dans le même dossier.
-2. **Vérifier.** Dans ce dossier : `shasum -a 256 -c SHA256SUMS`. La ligne de l'image doit finir par « OK ».
+2. **Vérifier.** Dans ce dossier : `shasum -a 256 -c SHA256SUMS`. La ligne de l'image doit finir par « OK ». Si la release contient aussi `SHA256SUMS.sig`, vérifiez qu'il vient de l'équipe, avec le fichier [signataires](signataires) de ce dossier : `ssh-keygen -Y verify -f signataires -I 171429095+antoninche@users.noreply.github.com -n hakos-images -s SHA256SUMS.sig < SHA256SUMS` doit répondre « Good "hakos-images" signature ».
 3. **Graver le SSD.** Toutes ses données sont effacées.
    - Avec Raspberry Pi Imager 2.x : « Utiliser image personnalisée », choisir le `.img.xz`, puis le SSD, sans aucune personnalisation.
-   - Ou, sur un Mac, avec [scripts/flasher-ssd.sh](scripts/flasher-ssd.sh). Le script vérifie l'empreinte de l'image avec `SHA256SUMS`, refuse une image qui n'est pas une image prod, refuse un disque interne ou un disque de Mac, demande de retaper l'identifiant du disque, écrit l'image, la relit en entier et éjecte le SSD :
+   - Ou, sur un Mac, avec [scripts/flasher-ssd.sh](scripts/flasher-ssd.sh). Le script vérifie l'empreinte de l'image avec `SHA256SUMS`, refuse une image qui n'est pas une image prod ou dont `SHA256SUMS` n'est pas signé par l'équipe, refuse un disque interne ou un disque de Mac, demande de retaper l'identifiant du disque, écrit l'image, la relit en entier et éjecte le SSD :
 
      ```sh
      diskutil list external physical    # avant, puis après avoir branché le SSD : il apparaît en diskN
