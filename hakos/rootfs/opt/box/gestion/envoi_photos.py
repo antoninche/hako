@@ -9,6 +9,7 @@ une copie de secours (copie) et au partage (photos_partage). Bibliothèque stand
   compter_medias(racine, arret)          (photos, vidéos)
   appel_cle(cle, methode, chemin, …)     appel JSON à l'API d'Immich avec l'en-tête x-api-key
   envoyer(ctx, id_compte, fichiers, …)   envoi un par un, avec une clé d'API temporaire de la personne
+  garde_place, libre                     de moteur_copie : la place libre, 2 Go gardés
 
 Lit : les fichiers donnés (jamais un lien symbolique : ni fichier ni dossier n'est suivi), l'API
 d'Immich sur 127.0.0.1:12283 (HAKOS_IMMICH_URL, comme gestion.py). Écrit : rien sur le disque ; dans
@@ -51,7 +52,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from contexte import ESPACE, Echec
-from moteur_copie import nombre
+from moteur_copie import garde_place, libre, nombre  # noqa: F401 : garde_place, libre servent aux modules
 from travaux import Interruption
 
 BASE = os.environ.get('HAKOS_IMMICH_URL', 'http://127.0.0.1:12283')
@@ -86,6 +87,8 @@ REFUS_CLE = ('La HAKO n’a pas pu ranger ces photos. {fait} sur {total}. Celles
              'restent. Si cela revient, écrivez-nous.')
 COUPURE = ('L’application des photos ne répond plus. {fait} sur {total}. Celles qui sont rangées le '
            'restent. Réessayez dans quelques minutes.')
+PLEIN = ('La HAKO n’a plus de place pour les photos{e}: {fait} sur {total}. Celles qui sont rangées le '
+         'restent. Faites de la place, puis recommencez{e}: la HAKO saute celles qu’elle a déjà.')
 
 
 class _Illisible(Exception):
@@ -352,14 +355,15 @@ def _ajouter_a_album(ctx, cle, album, ids, base):
 
 
 def envoyer(ctx, id_compte, fichiers, avancement, arret, nom='import', album=None, base=None,
-            delai=DELAI_ENVOI):
+            delai=DELAI_ENVOI, tient=None):
     """Envoie les fichiers dans le compte id_compte, un par un ; rend les nombres.
 
     {'envoyees', 'deja_la', 'refusees', 'illisibles'} (et 'hors_album' si un album est donné) :
     envoyées = nouvelles dans Immich ; déjà là = doublons repérés par Immich ; refusées = Immich a dit
     non (type, place) ; illisibles = fichier qui ne s'ouvre pas ou qui n'est pas un fichier ordinaire.
     Interruption (phrase pour la famille) entre deux fichiers si arret() ; EchecEnvoi si Immich ne
-    répond plus ou refuse la clé.
+    répond plus ou refuse la clé, ou si tient(taille) dit que le fichier suivant ne tient plus (PLEIN) :
+    un disque rempli jusqu'au bout arrêterait les bases d'Immich et de Nextcloud.
     """
     fichiers = list(fichiers)
     total = len(fichiers)
@@ -382,6 +386,10 @@ def envoyer(ctx, id_compte, fichiers, avancement, arret, nom='import', album=Non
                 resultat['illisibles'] += 1
                 continue
             descripteur, mesure = ouvert
+            if tient is not None and not tient(mesure.st_size):
+                os.close(descripteur)
+                phrase = PLEIN.format(e=ESPACE, fait=photos_rangees(rangees()), total=nombre(total))
+                raise EchecEnvoi('photos : plus de place', phrase, dict(resultat))
             try:
                 empreinte = _empreinte(descripteur)
                 code, corps = _envoyer_un(cle, descripteur, mesure, Path(chemin).name, empreinte,

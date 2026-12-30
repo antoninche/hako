@@ -110,6 +110,17 @@ journaliser_eeprom() {
 	fi
 }
 
+# archive_intacte ARCHIVE : vrai si l'archive a l'empreinte que SHA256SUMS (écrit à la construction)
+# donne pour son nom ; faux si elle manque à la liste ou diffère.
+archive_intacte() {
+	local archive=$1 liste attendue
+	liste="$(dirname -- "$archive")/SHA256SUMS"
+	[ -s "$liste" ] || return 1
+	attendue=$(awk -v nom="${archive##*/}" '$2 == nom { print $1 }' "$liste")
+	[[ "$attendue" =~ ^[0-9a-f]{64}$ ]] || return 1
+	[ "$(sha256sum -- "$archive" | cut -d ' ' -f 1)" = "$attendue" ]
+}
+
 # arreter_box RAISON TEXTE : le premier démarrage refuse le matériel. Marqueur $HAKOS_ETAT/arret,
 # pare-feu fermé, et seule la page d'arrêt sur http://hako.local (nginx de l'accueil, arret.conf),
 # pour que la famille sache quoi faire. Immich et Nextcloud ne démarrent pas. À chaque démarrage,
@@ -128,7 +139,11 @@ arreter_box() {
 	nginx=$(lire_valeur "$HAKOS_BOITE/versions.env" NGINX_IMAGE) || nginx=""
 	if [ -n "$nginx" ] && ! docker image inspect "$nginx" >/dev/null 2>&1 </dev/null && [ -f "$archive" ]; then
 		# L'archive reste en place : le vrai chargement (étape 4) la supprimera.
-		sortie=$(docker load -i "$archive" 2>&1 </dev/null) || journal "  attention : docker load de nginx a échoué : $sortie"
+		if archive_intacte "$archive"; then
+			sortie=$(docker load -i "$archive" 2>&1 </dev/null) || journal "  attention : docker load de nginx a échoué : $sortie"
+		else
+			journal "  attention : nginx.tar abîmée ou absente de SHA256SUMS, pas chargée"
+		fi
 	fi
 	if (cd -- "$HAKOS_BOITE/home" && docker compose up -d </dev/null) >/dev/null 2>&1; then
 		"$HAKOS_BOITE/lib/phase.sh" recharger || true
@@ -312,7 +327,8 @@ creer_secrets() {
 }
 
 # Étape 4 : charge chaque archive de $HAKOS_BOITE/images, puis la supprime pour rendre la place.
-# Après un échec, seules les archives restantes sont chargées.
+# Après un échec, seules les archives restantes sont chargées. Chacune est d'abord comparée à son
+# empreinte de SHA256SUMS (écrit à la construction) : une archive abîmée n'est jamais chargée.
 charger_images() {
 	local dossier="$HAKOS_BOITE/images" archive sortie ligne
 	local -a archives=()
@@ -325,7 +341,10 @@ charger_images() {
 		journal "  aucune archive à charger dans $dossier"
 		return 0
 	fi
+	[ -s "$dossier/SHA256SUMS" ] || echec "$dossier/SHA256SUMS manque : les archives ne peuvent pas être vérifiées."
 	for archive in "${archives[@]}"; do
+		archive_intacte "$archive" ||
+			echec "${archive##*/} est abîmée ou absente de SHA256SUMS : elle n'est pas chargée."
 		journal "  chargement de ${archive##*/} ($(du -h "$archive" | cut -f 1))"
 		sortie=$(docker load -i "$archive" 2>&1 </dev/null) || echec "docker load a échoué pour $archive : $sortie"
 		while IFS= read -r ligne; do

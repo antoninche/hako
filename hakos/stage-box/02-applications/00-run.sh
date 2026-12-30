@@ -65,9 +65,14 @@ install -o root -g root -m 0755 "$TEST" "$BOITE/test-sur-boitier.sh"
 install -o root -g root -m 0755 "$ESSAI_ASSISTANT" "$BOITE/essai-assistant.py"
 install -o root -g root -m 0755 "$ESSAI_GESTION" "$BOITE/essai-gestion.py"
 
+# SHA256SUMS : empreintes revérifiées par --verifier ci-dessus, relues par le premier démarrage
+# avant docker load (premier-demarrage.sh, charger_images).
+: >"$BOITE/images/SHA256SUMS"
 for archive in "$HAKOS_RACINE"/images/*.tar; do
 	install -o root -g root -m 0644 "$archive" "$BOITE/images/"
+	printf '%s  %s\n' "$(tr -d '[:space:]' <"$archive.sha256")" "${archive##*/}" >>"$BOITE/images/SHA256SUMS"
 done
+chmod 0644 "$BOITE/images/SHA256SUMS"
 
 # Modèles d'Immich, rangés comme dans le cache d'immich-machine-learning (./model-cache:/cache) :
 # le conteneur les trouve et n'a rien à télécharger. Les fichiers du Finder restent sur le Mac.

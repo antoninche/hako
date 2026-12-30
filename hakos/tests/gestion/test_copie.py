@@ -178,7 +178,7 @@ class EnvoiEssai:
             trouves += [Path(dossier) / f for f in fichiers if not (Path(dossier) / f).is_symlink()]
         return sorted(trouves)
 
-    def envoyer(self, ctx, id_compte, fichiers, avancement, arret, nom='import', album=None):
+    def envoyer(self, ctx, id_compte, fichiers, avancement, arret, nom='import', album=None, tient=None):
         self.envois.append((id_compte, [f.name for f in fichiers], nom))
         return {'envoyees': len(fichiers) - 1, 'deja_la': 1, 'refusees': 0, 'illisibles': 0}
 
@@ -898,7 +898,7 @@ class Copie(unittest.TestCase):
         os.mkfifo(fiche)
         self.assertIsNone(copie.lire_json_sur(self.disques.point(disque), ['HAKO', '.hako'], 'disque.json'))
         with self.assertRaises(OSError):
-            moteur_copie._ouvrir_texte(fiche)
+            moteur_copie._ouvrir_texte(fiche, moteur_copie.ETAT_MAX)
 
     def test_un_lien_symbolique_du_disque_n_est_jamais_suivi(self):
         disque = self.preparer_remise()
@@ -916,6 +916,46 @@ class Copie(unittest.TestCase):
         fichiers = self.chemins.nextcloud / 'html/data/lea@hako.local/files'
         self.assertEqual(sorted(p.name for p in fichiers.iterdir()), ['Papiers'])
         self.assertEqual(len(self.envoi.envois), 1)
+
+    def test_une_cle_qui_porte_le_numero_d_un_disque_connu_attend_un_clic(self):
+        # Copier disque.json sur une clé ne doit pas suffire pour qu'elle reçoive toute la copie.
+        disque, entree = self.premier_disque()
+        self.disques.branches.clear()
+        clone = un_disque('sdb', 'usb-autre-boitier')
+        fiche = self.disques.point(disque) / 'HAKO/.hako/disque.json'
+        self.ecrire(self.disques.point(clone) / 'HAKO/.hako/disque.json', fiche.read_bytes())
+        self.brancher(clone)
+        montages = len(self.disques.montages)
+        copie.disque_branche(self.ctx(), clone)
+        self.assertEqual(copie.connus(self.ctx())[0]['cle'], entree['cle'])
+        self.assertIsNone(self.travaux.en_cours())
+        self.assertFalse(any(ecriture for _, ecriture in self.disques.montages[montages:]))
+        element = self.element(copie.CARTE_BRANCHES)
+        reprendre = next(a for a in element['actions'] if a['id'] == 'reprendre')
+        self.assertIn('Chez mamie', reprendre['confirmer']['texte'])
+        self.assertNotIn('utiliser', [a['id'] for a in element['actions']])
+        reponse = copie.agir(self.ctx(), copie.CARTE_BRANCHES, 'reprendre', element['id'], {})
+        self.assertIn('de nouveau le disque de secours', reponse['message'])
+        self.assertEqual(copie.connus(self.ctx())[0]['cle'], 'usb-autre-boitier')
+
+    def test_le_vrai_disque_branche_la_cle_copiee_n_est_pas_proposee(self):
+        disque, _ = self.premier_disque()
+        clone = un_disque('sdb', 'usb-autre-boitier')
+        fiche = self.disques.point(disque) / 'HAKO/.hako/disque.json'
+        self.ecrire(self.disques.point(clone) / 'HAKO/.hako/disque.json', fiche.read_bytes())
+        self.brancher(clone)
+        element = self.element(copie.CARTE_BRANCHES, copie.element_branche(clone))
+        self.assertNotIn('reprendre', [a['id'] for a in element['actions']])
+
+    def test_la_remise_donne_des_noms_que_nextcloud_montre(self):
+        disque = self.preparer_remise()
+        self.ecrire(self.disques.point(disque) / 'HAKO/Fichiers/Léa/.htaccess', b'Deny from all')
+        destination = (self.chemins.nextcloud / 'html/data/lea@hako.local/files'
+                       / 'Remis depuis la copie du 20 décembre 2026')
+        element = self.element(copie.CARTE_BRANCHES)
+        copie.agir(self.ctx(), copie.CARTE_BRANCHES, 'remettre', element['id'], {'p1': ID_RESPONSABLE})
+        self.assertEqual((destination / 'htaccess.txt').read_bytes(), b'Deny from all')
+        self.assertFalse((destination / '.htaccess').exists())
 
     def test_remise_sans_personne_choisie_refusee(self):
         self.preparer_remise()

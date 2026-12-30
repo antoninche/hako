@@ -102,6 +102,7 @@ from typing import NamedTuple
 
 import comptes
 import disques
+import exports_fichiers
 import moteur_copie
 import personnes
 from contexte import ESPACE, Echec, Refus
@@ -172,6 +173,8 @@ AUTRE_DISQUE = ('Ce disque n’est pas celui que la HAKO connaît comme disque d
                 'écrit dessus.')
 DEBRANCHE_COPIE = ('Le disque a été débranché pendant la copie. Rien n’est perdu sur la HAKO. '
                    'Rebranchez-le pour reprendre la copie.')
+PHOTOS_SANS_PLACE = ('La HAKO n’a plus de place pour les photos. Celles déjà remises restent dans la HAKO. '
+                     'Faites de la place, puis recommencez.')
 PHOTOS_PAS_REMISES = ('La HAKO n’a pas pu ranger les photos. Celles déjà remises restent dans la HAKO. '
                       'Réessayez dans quelques minutes.')
 DEBRANCHE_TRAVAIL = ('Le disque a été débranché. Rien n’est perdu sur la HAKO. Rebranchez-le, puis '
@@ -491,7 +494,8 @@ def lire_json_sur(racine, parties, nom):
         with os.fdopen(descripteur, 'rb') as fichier:
             descripteur = None
             donnees = json.loads(fichier.read(JSON_MAX + 1).decode('utf-8'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
+        # RecursionError : « [[[[… » assez profond fait sauter json, même sous JSON_MAX.
         return None
     finally:
         if descripteur is not None:
@@ -715,20 +719,34 @@ def _oublier_regard(disque):
         _REGARDS.pop(_signature(disque), None)
 
 
-def reconnaitre(ctx, disque, compter=False):
-    """La ligne de copie.disques de ce disque branché, ou None. Une clé changée est mise à jour.
+def reconnaitre(ctx, disque, compter=False, adopter=False):
+    """La ligne de copie.disques de ce disque branché, ou None.
 
+    Un disque reconnu à son seul disque.json (clé changée : autre boîtier, numéro de série différent)
+    n'est repris que sur demande (adopter, geste « C'est mon disque de secours ») : une simple copie de
+    disque.json sur une clé ne doit pas suffire pour qu'elle reçoive toute la copie.
     compter : compter aussi les fichiers d'un disque inconnu (pour la carte : une seule ouverture).
     """
     for entree in connus(ctx):
         if entree['cle'] == disque.cle:
             return entree
-    vu = regarder(ctx, disque, compter=compter) if getattr(disque, 'lisible', False) else None
-    ident = (vu or {}).get('identite') or {}
-    entree = _connu(ctx, ident.get('id')) if ident else None
+    if not adopter:
+        return None
+    entree = a_reprendre(ctx, disque, compter=compter)
     if entree is not None:
         _modifier(ctx, entree['id'], cle=disque.cle)
         entree['cle'] = disque.cle
+    return entree
+
+
+def a_reprendre(ctx, disque, compter=False):
+    """La ligne de copie.disques dont ce disque inconnu porte l'identité, si son propre disque n'est
+    pas branché ; None sinon."""
+    vu = regarder(ctx, disque, compter=compter) if getattr(disque, 'lisible', False) else None
+    ident = (vu or {}).get('identite') or {}
+    entree = _connu(ctx, ident.get('id')) if ident and not autre_hako(ctx, ident) else None
+    if entree is None or any(d.cle == entree['cle'] for d in _branches(ctx)):
+        return None
     return entree
 
 
@@ -1260,7 +1278,10 @@ def remettre_fichiers(ctx, point, nom, uid, date, avancement, arret):
     dossier = dossier_remise(date)
     bilan = moteur_copie.copier_vers_hako(point / DOSSIER / FICHIERS / nom, base / dossier, avancement, arret,
                                           interruption=Interruption,
-                                          proprietaire=(mesure.st_uid, mesure.st_gid))
+                                          proprietaire=(mesure.st_uid, mesure.st_gid),
+                                          noms=exports_fichiers.nom_pour_nextcloud,
+                                          tient=moteur_copie.garde_place(
+                                              lambda: moteur_copie.libre(ctx.chemins.nextcloud)))
     try:
         personnes.occ(ctx, 'files:scan', f'--path=/{uid}/files/{dossier}', quoi='analyse des fichiers remis')
     except Echec as erreur:
@@ -1275,7 +1296,8 @@ def remettre_photos(ctx, point, nom, id_compte, avancement, arret):
         return None
     envoi = _envoi()
     fichiers = envoi.lister_medias(point / DOSSIER / PHOTOS / nom, arret)
-    return envoi.envoyer(ctx, id_compte, fichiers, avancement, arret, nom='remise')
+    return envoi.envoyer(ctx, id_compte, fichiers, avancement, arret, nom='remise',
+                         tient=moteur_copie.garde_place(lambda: moteur_copie.libre(ctx.chemins.immich)))
 
 
 def lancer_remise(ctx, disque, vu, choix):
@@ -1318,8 +1340,10 @@ def lancer_remise(ctx, disque, vu, choix):
                 ctx.journal(f'copie : remise pas allée au bout ({erreur.detail})')
                 raise Refus(409, erreur.cause, erreur.message) from None
             except Echec as erreur:
-                # Immich ne répond plus, ou la clé de l'envoi n'a pas pu être créée.
+                # Immich ne répond plus, la clé de l'envoi n'a pas pu être créée, ou plus de place.
                 ctx.journal(f'copie : remise des photos pas allée au bout ({erreur})')
+                if str(erreur) == 'photos : plus de place':
+                    raise Refus(507, 'place', PHOTOS_SANS_PLACE) from None
                 raise Refus(503, 'photos', PHOTOS_PAS_REMISES) from None
             except OSError:
                 if _parti(ctx, actuel):
@@ -1450,7 +1474,17 @@ def _element_branche(ctx, disque, gens, plein):
         elif vu['identite']:
             texte += ' Il porte une copie de secours de cette HAKO.'
         contenu = f'{vus}, {taille}'
-    if plein:
+    reprendre = a_reprendre(ctx, disque) if vu is not None else None
+    if reprendre is not None:
+        actions.append({'id': 'reprendre', 'libelle': 'C’est mon disque de secours', 'style': 'principal',
+                        'champs': [],
+                        'confirmer': {'titre': 'Reprendre ce disque de secours',
+                                      'texte': (f'Ce disque porte la copie de secours «{ESPACE}'
+                                                f'{reprendre["nom"]}{ESPACE}». La HAKO s’en servira de '
+                                                'nouveau pour sa copie. Ne le faites que si c’est bien '
+                                                'votre disque. ' + SANS_PROTECTION),
+                                      'bouton': 'Reprendre ce disque'}})
+    elif plein:
         texte += ' ' + DEJA_DEUX
     else:
         champ_nom = {'id': 'nom', 'libelle': 'Nom du disque', 'type': 'texte', 'aide': AIDE_NOM}
@@ -1640,6 +1674,15 @@ def _agir_branche(ctx, action, element, champs):
         with _MEMOIRE:
             _MONTRES.pop(element, None)
         return {'message': message}
+    if action == 'reprendre':
+        entree = reconnaitre(ctx, vu_disque, adopter=True)
+        if entree is None:
+            raise Refus(409, 'perime', personnes.MESSAGE_PERIME)
+        _modifier(ctx, entree['id'], branche=_date(ctx))
+        with _MEMOIRE:
+            _MONTRES.pop(element, None)
+        return {'message': f'C’est fait{ESPACE}: ce disque est de nouveau le disque de secours «{ESPACE}'
+                           f'{entree["nom"]}{ESPACE}».'}
     if action in ('utiliser', 'preparer'):
         if len(connus(ctx)) >= MAX_DISQUES:
             raise Refus(409, 'deux_disques', DEJA_DEUX)

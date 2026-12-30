@@ -69,6 +69,13 @@ for parametre in cgroup_enable=memory cgroup_memory=1; do
 	fi
 done
 
+# meta-data de cloud-init (posé par pi-gen) : la clé s'écrit instance-id ; « instance_id » n'est pas
+# lu. Sans effet sur la box (cloud-init est coupé à la fin du premier démarrage), mais juste.
+META_DATA="${ROOTFS_DIR}/boot/firmware/meta-data"
+if [ -f "$META_DATA" ]; then
+	sed -i 's/^instance_id:/instance-id:/' "$META_DATA"
+fi
+
 # avahi annonce hako.local ; rpi-connect-lite (accès à distance de Raspberry Pi) est retiré.
 # Ses dépendances devenues inutiles partent à l'export (dist-upgrade --auto-remove --purge).
 # smartd (service de smartmontools) est désactivé : « Gérer ma HAKO » lit la santé du disque

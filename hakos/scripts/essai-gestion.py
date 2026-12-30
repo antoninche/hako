@@ -772,6 +772,16 @@ def essai_partage(bilan, gestion, applications, courriel, dossier):
     vues = len(((vues or {}).get('assets') or {}).get('items', []))
     bilan.verifier(code == 200 and cle and pages == [200, 200] and vues == len(ids) > 0,
                    f'cadre photo : page servie ({pages}), album lu par la clé du lien ({vues} photos)')
+    # Lien d'un an au plus (jamais sans fin), et prolongé par PATCH comme « Prolonger d'un an ».
+    fin = (lien or {}).get('expiresAt') or ''
+    bilan.verifier(fin[:4].isdigit() and int(fin[:4]) - int(time.strftime('%Y')) == 1,
+                   f'cadre photo : lien valable un an ({fin or "sans fin"})')
+    ident_lien = (lien or {}).get('id') or ''
+    nouvelle = f'{int(fin[:4]) + 1 if fin[:4].isdigit() else 2099}-01-01T22:59:00.000Z'
+    code_maj, _ = http('PATCH', IMMICH + f'/api/shared-links/{ident_lien}', {'expiresAt': nouvelle}, entetes)
+    _, relu = http('GET', 'http://127.0.0.1:2283/api/shared-links/me', entetes={'x-immich-share-key': cle})
+    bilan.verifier(code_maj == 200 and ((relu or {}).get('expiresAt') or '').startswith(nouvelle[:10]),
+                   f'cadre photo : lien prolongé, même clé (PATCH {code_maj})')
     element = next((e for e in gestion.carte('photos_cadre')['elements']), None)
     if element:
         couper = next((a['id'] for a in element['actions'] if a['id'] == 'couper'), None)

@@ -83,6 +83,14 @@ JOURNAL = 'empreintes-en-cours.jsonl'
 ETAT = 'copie.json'
 NOMS = 'noms-modifies.txt'
 IDENTITE = 'disque.json'        # écrit par le module ; jamais touché ici
+# Plafonds des fichiers de .hako lus en entier : un disque abîmé ou piégé ne doit pas remplir la mémoire
+# de hakos-gestion (MemoryMax=1G). Une ligne d'empreinte fait 150 à 300 octets : 128 Mio, c'est plus de
+# 400 000 fichiers ; au-delà, la copie relit les deux côtés au lieu de se fier au manifeste.
+MANIFESTE_MAX = 128 * 1024 * 1024
+ETAT_MAX = 1024 * 1024
+# Remise et copie de dossiers : un système de fichiers abîmé (FAT) peut montrer un dossier dans lui-même.
+# Un dossier déjà vu (même disque, même numéro) n'est pas relu, et rien n'est lu au-delà de 64 niveaux.
+PROFONDEUR_MAX = 64
 METADONNEES = (EMPREINTES, JOURNAL, ETAT, NOMS, IDENTITE)
 PARTIEL = '.hako-partiel'
 PROVISOIRE = re.compile(r'\.[0-9a-f]{16}\.hako-partiel')
@@ -561,15 +569,18 @@ def ecrire_atomique(chemin, morceaux, encodage='utf-8'):
     _fsync_dossier(chemin.parent)
 
 
-def _ouvrir_texte(chemin):
-    """Lecture d'un fichier ordinaire de .hako, sans suivre de lien symbolique ; OSError sinon.
+def _ouvrir_texte(chemin, plafond):
+    """Lecture d'un fichier ordinaire de .hako d'au plus plafond octets, sans suivre de lien ; OSError sinon.
 
     O_NONBLOCK : un tube nommé (possible sur NTFS) ne bloque pas l'ouverture ; il est refusé ensuite.
     """
     descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK)
     try:
-        if not stat.S_ISREG(os.fstat(descripteur).st_mode):
+        mesure = os.fstat(descripteur)
+        if not stat.S_ISREG(mesure.st_mode):
             raise OSError(errno.EINVAL, 'pas un fichier ordinaire')
+        if mesure.st_size > plafond:
+            raise OSError(errno.EFBIG, 'fichier trop gros')
     except BaseException:
         os.close(descripteur)
         raise
@@ -623,20 +634,20 @@ def lire_manifeste(racine):
     dossier = Path(racine) / DOSSIER / TECHNIQUE
     manifeste = {}
     try:
-        with _ouvrir_texte(dossier / EMPREINTES) as fichier:
+        with _ouvrir_texte(dossier / EMPREINTES, MANIFESTE_MAX) as fichier:
             donnees = json.load(fichier, object_hook=_transformer)
         fichiers = donnees.get('fichiers') if isinstance(donnees, dict) else None
         if isinstance(fichiers, dict):
             manifeste = {chemin: entree for chemin, entree in fichiers.items()
                          if isinstance(entree, Empreinte) and _chemin_valide(chemin)}
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         manifeste = {}
     try:
-        with _ouvrir_texte(dossier / JOURNAL) as fichier:
+        with _ouvrir_texte(dossier / JOURNAL, MANIFESTE_MAX) as fichier:
             for ligne in fichier:
                 try:
                     valeur = json.loads(ligne)
-                except ValueError:
+                except (ValueError, RecursionError):
                     continue            # dernière ligne coupée par un débranchement
                 entree = _empreinte_lue(valeur) if isinstance(valeur, dict) else None
                 if entree is not None and _chemin_valide(valeur.get('chemin')):
@@ -671,9 +682,9 @@ def ecrire_manifeste(racine, manifeste):
 def lire_etat(racine):
     """Contenu de .hako/copie.json ; {} s'il manque ou ne se lit pas (copie coupée en pleine écriture)."""
     try:
-        with _ouvrir_texte(Path(racine) / DOSSIER / TECHNIQUE / ETAT) as fichier:
+        with _ouvrir_texte(Path(racine) / DOSSIER / TECHNIQUE / ETAT, ETAT_MAX) as fichier:
             donnees = json.load(fichier)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return donnees if isinstance(donnees, dict) else {}
 
@@ -691,6 +702,39 @@ def _dossier_reel(chemin, message=INUTILISABLE):
         return
     if not stat.S_ISDIR(mesure.st_mode):
         raise ErreurCopie('disque', message, 'un dossier attendu est occupé sur le disque')
+
+
+MARGE_HAKO = 2 * 10 ** 9            # octets gardés libres sur la HAKO (bases, journaux)
+MESURE_PLACE = 1024 ** 3            # octets envoyés entre deux mesures de la place libre
+
+
+def libre(chemin):
+    """Octets libres du disque qui porte chemin ; None s'ils ne se mesurent pas."""
+    try:
+        mesure = os.statvfs(chemin)
+    except OSError:
+        return None
+    return mesure.f_bavail * mesure.f_frsize
+
+
+def garde_place(mesurer, marge=MARGE_HAKO):
+    """tient(taille) : vrai si un fichier de cette taille tient encore sur le disque, marge gardée.
+
+    mesurer() rend les octets libres, ou None s'ils ne se mesurent pas (rien n'est alors refusé).
+    La place est mesurée de nouveau quand l'estimation ne suffit plus, ou après MESURE_PLACE octets.
+    """
+    place = {'libre': mesurer(), 'depuis': 0}
+
+    def tient(taille):
+        if place['libre'] is None:
+            return True
+        if place['libre'] - place['depuis'] - taille >= marge and place['depuis'] < MESURE_PLACE:
+            place['depuis'] += taille
+            return True
+        place['libre'], place['depuis'] = mesurer(), taille
+        return place['libre'] is None or place['libre'] - taille >= marge
+
+    return tient
 
 
 def _erreur_disque(erreur, plein=PLEIN, probleme=PROBLEME):
@@ -802,10 +846,38 @@ def _transferer(source, avant, cible, options, tampon, arret, avancer, dossier=N
     return calcul.hexdigest()
 
 
-def _ouvrir_source(chemin):
-    """Ouvre un fichier ordinaire de la HAKO : (descripteur, stat), ou (None, compteur) s'il est à sauter."""
+def _ouvrir_sous(racine, chemin):
+    """Ouvre chemin, qui est sous racine, dossier par dossier depuis racine, sans suivre aucun lien.
+
+    Une copie dure des heures, dans des dossiers où les applications (Immich, Nextcloud) écrivent aussi :
+    un dossier remplacé entre-temps par un lien (vers /etc, par exemple) ne mène donc jamais la lecture
+    ailleurs ; l'ouverture échoue (ELOOP ou ENOTDIR) et le fichier est sauté.
+    """
+    relatif = os.path.relpath(chemin, racine)
+    parties = relatif.split(os.sep)
+    if any(partie in ('', '.', '..') for partie in parties):
+        raise OSError(errno.EINVAL, 'chemin hors de sa source')
+    dossier = os.open(racine, O_DOSSIER)
     try:
-        descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK)
+        for partie in parties[:-1]:
+            suivant = os.open(partie, O_DOSSIER, dir_fd=dossier)
+            os.close(dossier)
+            dossier = suivant
+        return os.open(parties[-1], os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dossier)
+    finally:
+        os.close(dossier)
+
+
+def _ouvrir_source(chemin, racine=None):
+    """Ouvre un fichier ordinaire de la HAKO : (descripteur, stat), ou (None, compteur) s'il est à sauter.
+
+    racine : le dossier de la source, d'où le chemin est ouvert dossier par dossier (_ouvrir_sous).
+    """
+    try:
+        if racine is None:
+            descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK)
+        else:
+            descripteur = _ouvrir_sous(racine, chemin)
     except (FileNotFoundError, NotADirectoryError):
         return None, 'sautes'
     except OSError as erreur:
@@ -1494,9 +1566,17 @@ class _Copie:
             if entree is not None and chemin not in self.nouveau and os.path.lexists(self.hako / chemin):
                 self.nouveau[chemin] = entree
 
+    def _racine_de(self, chemin):
+        """Le dossier de la source qui contient chemin (les sources ne s'emboîtent jamais) ; None sinon."""
+        for source in self.plan.sources:
+            racine = str(source.dossier).rstrip('/')
+            if chemin.startswith(racine + '/'):
+                return racine
+        return None
+
     def _copier_fichier(self, tache, relecture=False):
         """Copie (ou contrôle) un fichier ; rend son Empreinte, ou None s'il est sauté."""
-        descripteur, mesure = _ouvrir_source(tache.source)
+        descripteur, mesure = _ouvrir_source(tache.source, self._racine_de(tache.source))
         if descripteur is None:
             self._sauter(tache, mesure)
             return None
@@ -1722,15 +1802,36 @@ def verifier_echantillon(racine, manifeste, part, alea, avancement=None, arret=N
 
 # Sens inverse : du disque vers la HAKO -----------------------------------------------------------------
 
-def _compter(source):
-    """(fichiers, octets) à copier depuis source, sans les liens ni les restes de copie."""
+def _deja_vu(chemin, vus):
+    """Vrai si ce dossier a déjà été lu (boucle d'un disque abîmé) ; sinon le note. Illisible : faux."""
+    try:
+        mesure = os.stat(chemin, follow_symlinks=False)
+    except OSError:
+        return False
+    marque = (mesure.st_dev, mesure.st_ino)
+    if marque in vus:
+        return True
+    vus.add(marque)
+    return False
+
+
+def _compter(source, arret=None, interruption=Interruption):
+    """(fichiers, octets) à copier depuis source, sans les liens ni les restes de copie.
+
+    arret() est écouté à chaque dossier : sur un gros disque, compter prend déjà du temps.
+    """
     fichiers = octets = 0
-    pile = [str(source)]
+    vus = set()
+    pile = [(str(source), 0)]
     while pile:
-        dossier = pile.pop()
+        if arret is not None and arret():
+            raise interruption(ARRET_REMISE)   # comme _Remise
+        dossier, profondeur = pile.pop()
+        if profondeur > PROFONDEUR_MAX or _deja_vu(dossier, vus):
+            continue
         for nom, genre, taille, _ in _lire_source(dossier) or ():
             if genre == 'dossier':
-                pile.append(os.path.join(dossier, nom))
+                pile.append((os.path.join(dossier, nom), profondeur + 1))
             elif not cle(nom).endswith(PARTIEL):
                 fichiers += 1
                 octets += taille
@@ -1746,8 +1847,11 @@ class _Remise:
     dossiers du chemin en cours restent ouverts.
     """
 
-    def __init__(self, systeme, avancement, arret, interruption, proprietaire, etape, mots, total, octets):
+    def __init__(self, systeme, avancement, arret, interruption, proprietaire, etape, mots, total, octets,
+                 noms=None, tient=None):
         self.systeme = systeme
+        self.tient = tient          # tient(taille) : faux quand le fichier ne tient plus (marge gardée)
+        self.noms = noms            # vers la HAKO : nom d'arrivée voulu par l'application (Nextcloud)
         self.cle = cle if systeme is not None else (lambda nom: nom)
         self.probleme = PROBLEME_HAKO if systeme is None else PROBLEME_DISQUE
         self.avancement = avancement
@@ -1761,6 +1865,8 @@ class _Remise:
         self.tampon = bytearray(BLOC)
         self.fait = 0
         self.nombres = dict.fromkeys(('copies', 'octets', 'renommes', 'sautes', 'illisibles', 'trop_gros'), 0)
+        self._vus = set()           # (st_dev, st_ino) des dossiers source déjà lus
+        self._racine_source = None
 
     def _phrase(self, octets_faits):
         return phrase_avancement(self.mots, self.fait, self.total, (octets_faits, self.octets_total))
@@ -1771,7 +1877,9 @@ class _Remise:
 
     def _nom(self, nom):
         """Nom à l'arrivée : adapté au disque, ou vers la HAKO (ext4) 255 octets au plus, extension gardée."""
-        return _raccourcir(nom) if self.systeme is None else nom_pour_disque(nom, self.systeme)
+        if self.systeme is not None:
+            return nom_pour_disque(nom, self.systeme)
+        return _raccourcir(self.noms(nom) if self.noms else nom)
 
     def _contenu(self, dossier):
         """{clé : (nom, vrai dossier)} du dossier ouvert dossier ; ses restes de copie coupée effacés."""
@@ -1857,7 +1965,7 @@ class _Remise:
 
     def _copier(self, chemin_source, dossier, contenu, nom):
         """Copie un fichier dans le dossier ouvert dossier."""
-        descripteur, mesure = _ouvrir_source(chemin_source)
+        descripteur, mesure = _ouvrir_source(chemin_source, self._racine_source)
         if descripteur is None:
             self.nombres[mesure] += 1
             return
@@ -1866,6 +1974,8 @@ class _Remise:
             if self.systeme == 'vfat' and mesure.st_size > LIMITE_FAT32:
                 self.nombres['trop_gros'] += 1      # FAT32 le refuserait : sauté, compté
                 return
+            if self.tient is not None and not self.tient(mesure.st_size):
+                raise OSError(errno.ENOSPC, 'place gardée pour les bases')
             _transferer(descripteur, mesure, provisoire, os.O_CREAT | os.O_EXCL, self.tampon, self.arret,
                         self._avancer, dossier=dossier, proprietaire=self.proprietaire)
             final = self._placer(provisoire, dossier, contenu, self._nom(nom))
@@ -1886,7 +1996,7 @@ class _Remise:
     def _remplir(self, dossier_source, dossier):
         """Copie les fichiers de dossier_source dans le dossier ouvert dossier, crée ses sous-dossiers ;
         rend (dossier, sous-dossiers à remplir ensuite : (nom à l'arrivée, chemin de la source))."""
-        entrees = _lire_source(dossier_source)
+        entrees = None if _deja_vu(dossier_source, self._vus) else _lire_source(dossier_source)
         if entrees is None:
             self.nombres['illisibles'] += 1
             return dossier, iter(())
@@ -1906,6 +2016,7 @@ class _Remise:
 
     def executer(self, source, destination):
         cadres = []                 # (dossier ouvert, sous-dossiers à remplir), du haut vers le bas
+        self._racine_source = str(source)
         try:
             cadres.append((self._ouvrir_destination(destination), iter(())))
             self._avancer()
@@ -1918,6 +2029,9 @@ class _Remise:
                     os.close(dossier)
                     continue
                 nom, dossier_source = prochain
+                if len(cadres) > PROFONDEUR_MAX:
+                    self.nombres['illisibles'] += 1
+                    continue
                 # Ouvert par son nom dans le dossier parent déjà ouvert, sans suivre de lien.
                 cadres.append((os.open(nom, O_DOSSIER, dir_fd=dossier), iter(())))
                 cadres[-1] = self._remplir(dossier_source, cadres[-1][0])
@@ -1946,7 +2060,7 @@ def _est_dossier(nom, dossier):
 
 
 def copier_dossier(source, destination, avancement=None, arret=None, *, systeme=None, etape=ETAPE_COPIE,
-                   mots='fichiers', interruption=Interruption, proprietaire=None):
+                   mots='fichiers', interruption=Interruption, proprietaire=None, noms=None, tient=None):
     """Copie l'arbre source dans destination, sans jamais rien écraser ni mettre de côté.
 
     Un fichier dont le nom est déjà pris reçoit « (2) », « (3) »… ; un dossier déjà là est complété.
@@ -1955,15 +2069,18 @@ def copier_dossier(source, destination, avancement=None, arret=None, *, systeme=
     un autre). systeme : None vers la HAKO (noms gardés, raccourcis à 255 octets si besoin), ou exfat,
     vfat, ntfs vers un disque (noms adaptés, casse ignorée ; plus de 4 Gio vers vfat : sauté, compté
     dans trop_gros). proprietaire : (uid, gid) des fichiers et dossiers créés, dossiers manquants de
-    destination compris. Liens symboliques et restes « .hako-partiel » de la source ignorés. Rend
+    destination compris. noms : vers la HAKO, fonction qui adapte chaque nom à l'application qui le reçoit
+    (exports_fichiers.nom_pour_nextcloud : jamais « .htaccess » ni « .part »). Liens symboliques et
+    restes « .hako-partiel » de la source ignorés. tient(taille) : faux quand le fichier suivant ne
+    tient plus sur la destination (place gardée pour les bases) : ErreurCopie « plein ». Rend
     {'total', 'copies', 'octets', 'renommes', 'sautes', 'illisibles', 'trop_gros'}.
     """
     if systeme is not None:
         verifier_systeme(systeme)
     source, destination = Path(source), Path(destination)
-    total, octets = _compter(source)
+    total, octets = _compter(source, arret, interruption)
     remise = _Remise(systeme, avancement or _rien, arret or _jamais, interruption, proprietaire, etape, mots,
-                     total, octets)
+                     total, octets, noms, tient)
     try:
         return remise.executer(source, destination)
     except OSError as erreur:
@@ -1973,10 +2090,10 @@ def copier_dossier(source, destination, avancement=None, arret=None, *, systeme=
 
 
 def copier_vers_hako(source, destination, avancement=None, arret=None, *, interruption=Interruption,
-                     proprietaire=None):
+                     proprietaire=None, noms=None, tient=None):
     """Remet dans la HAKO les fichiers d'un dossier du disque (« Remis depuis la copie du … »).
 
     Rien n'est écrasé ni mis de côté : un nom déjà pris reçoit « (2) ». Voir copier_dossier.
     """
     return copier_dossier(source, destination, avancement, arret, etape=ETAPE_REMISE, mots='remis',
-                          interruption=interruption, proprietaire=proprietaire)
+                          interruption=interruption, proprietaire=proprietaire, noms=noms, tient=tient)

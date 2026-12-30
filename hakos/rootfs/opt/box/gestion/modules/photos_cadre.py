@@ -3,11 +3,16 @@
 Une carte, « Cadre photo » :
   faire    « Faire un cadre photo avec un album » (album de la personne responsable, heures de l'écran
            noir) : lien de partage en lecture seule sur l'album (POST /api/shared-links : allowUpload
-           faux, allowDownload faux, showMetadata faux, sans date de fin ni
-           mot de passe) ; réponse : la fiche avec l'adresse http://hako-photos.local/cadre/#<clé>
+           faux, allowDownload faux, showMetadata faux, expiresAt dans un an à 23 h 59, sans mot de
+           passe) ; réponse : la fiche avec l'adresse http://hako-photos.local/cadre/#<clé>
            (« &nuit=23-6 » ou « &nuit=non » si les heures ne sont pas celles par défaut) et son QR code ;
   montrer  la même fiche pour un cadre déjà fait (clé relue dans Immich) ;
+  prolonger « Prolonger d'un an » : PATCH /api/shared-links/{id} (expiresAt), proposé le dernier mois et
+           après la fin ; la clé ne change pas, la tablette n'a rien à refaire ;
   couper   « Couper le cadre » : DELETE /api/shared-links/{id} ; l'album n'est pas touché.
+Un lien sans fin, qu'un appareil passé dans la maison garderait à vie, n'est jamais fait. Le dernier
+mois, une carte « À faire » (sans nom d'album) le rappelle ; après la fin, le cadre n'affiche plus rien
+tant qu'il n'est pas prolongé.
 La page du cadre (home/site/cadre/, servie à /cadre/ par le nginx des photos, même origine qu'Immich)
 lit la clé après « # » : elle n'est jamais envoyée au nginx, donc jamais dans ses journaux.
 
@@ -19,7 +24,8 @@ Lit : l'API d'Immich (session ; clé temporaire du propriétaire du lien quand u
 responsable a ouvert la page), la base d'Immich en lecture (nom de l'album et nombre de photos de
 chaque cadre), reglages.json.
 Écrit : reglages.json (« photos_cadre.cadres » : liste de {lien, album, proprietaire : identifiants
-d'Immich ; nuit : « 22-7 » ou « non »}) ; aucune clé de lien ; journal.json par ctx.historique
+d'Immich ; nuit : « 22-7 » ou « non » ; fin : date ISO, absente pour un cadre fait avant la fin
+d'un an}) ; aucune clé de lien ; journal.json par ctx.historique
 (« cadre photo fait », « cadre photo coupé »). Le journal n'a que des mots fixes.
 
 showMetadata faux : avec vrai, Immich rend à tout appareil qui a la clé les noms des fichiers, leur
@@ -34,10 +40,12 @@ vieille tablette ou une télé.
 """
 
 import threading
+from datetime import timedelta
 
 import photos_invites as outils
 from contexte import ESPACE, Echec, Refus
 from moteur_copie import nombre
+from travaux import instant
 
 NOM = 'photos_cadre'
 RUBRIQUE = 'photos'
@@ -45,6 +53,9 @@ CARTE = 'photos_cadre'
 CLE_CADRES = 'photos_cadre.cadres'
 NOM_CLE = 'cadre'
 MAX_CADRES = 3
+JOURS_CADRE = 365                   # le lien du cadre vaut un an, puis il est prolongé d'un geste
+PREVENIR = timedelta(days=30)       # « À faire » et « Prolonger d'un an » le dernier mois
+LIEN = '/gerer/#photos'
 MAX_ALBUMS = 100
 NUIT_DEFAUT = '22-7'
 NUITS = (('22-7', 'De 22 h à 7 h (conseillé)'), ('21-7', 'De 21 h à 7 h'), ('23-7', 'De 23 h à 7 h'),
@@ -62,6 +73,7 @@ MESSAGE_VIDE = f'Cet album est vide{ESPACE}: ajoutez-y des photos dans Mes photo
 MESSAGE_RATE = 'La HAKO n’a pas pu préparer le cadre. Rien n’a été changé. Réessayez dans un instant.'
 MESSAGE_RELU = 'La HAKO n’a pas pu retrouver ce cadre. Réessayez dans un instant.'
 MESSAGE_COUPE_RATE = 'La HAKO n’a pas pu couper ce cadre. Réessayez dans un instant.'
+MESSAGE_PROLONGE_RATE = 'La HAKO n’a pas pu prolonger ce cadre. Réessayez dans un instant.'
 MESSAGE_PLEIN = f'Il y a déjà {MAX_CADRES}{ESPACE}cadres. Coupez-en un avant d’en faire un autre.'
 TEXTE = ('Une vieille tablette ou la télé montre les photos d’un album, l’une après l’autre. Tout appareil '
          'de la maison qui ouvre l’adresse du cadre pourra voir cet album, sans mot de passe.')
@@ -93,9 +105,30 @@ def lire_cadres(valeur):
     propres = []
     for cadre in valeur if isinstance(valeur, list) else []:
         if isinstance(cadre, dict) and all(outils.uuid_valide(cadre.get(c)) for c in IDENTIFIANTS):
-            propres.append({**{c: cadre[c] for c in IDENTIFIANTS},
-                            'nuit': cadre.get('nuit') if cadre.get('nuit') in nuits else NUIT_DEFAUT})
+            propre = {**{c: cadre[c] for c in IDENTIFIANTS},
+                      'nuit': cadre.get('nuit') if cadre.get('nuit') in nuits else NUIT_DEFAUT}
+            if instant(cadre.get('fin')) is not None:
+                propre['fin'] = cadre['fin']
+            propres.append(propre)
     return propres
+
+
+def fin_cadre(maintenant):
+    """Fin du lien d'un cadre fait ou prolongé maintenant : dans un an, à 23 h 59."""
+    return outils.fin_depot(maintenant, JOURS_CADRE)
+
+
+def etat_cadre(cadre, maintenant):
+    """(état de l'élément, à prolonger) d'après la fin du lien."""
+    fin = instant(cadre.get('fin'))
+    if fin is None:
+        return {'niveau': 'ok', 'phrase': 'Allumé.'}, False
+    if fin <= maintenant:
+        return {'niveau': 'attention', 'phrase': f'Arrêté depuis le {outils.date_lisible(fin, maintenant)}.'}, True
+    phrase = f'Allumé jusqu’au {outils.date_lisible(fin, maintenant)}.'
+    if fin - maintenant <= PREVENIR:
+        return {'niveau': 'attention', 'phrase': phrase}, True
+    return {'niveau': 'ok', 'phrase': phrase}, False
 
 
 def albums_proposes(corps, proprietaire):
@@ -157,14 +190,17 @@ def cartes(ctx):
         _garder(ctx, lambda c: c['lien'] in infos or c['lien'] not in vus)
         liste = [c for c in liste if c['lien'] in infos]
     elements = []
+    maintenant = ctx.maintenant()
     for cadre in liste:
         nom, photos = (infos or {}).get(cadre['lien'], ('Cadre photo', None))
         texte = libelle_nuit(cadre['nuit'])
         if photos is not None:
             texte += ' ' + outils.phrase_photos(photos)
-        elements.append({'id': cadre['lien'], 'titre': nom, 'texte': texte,
-                         'etat': {'niveau': 'ok', 'phrase': 'Allumé.'},
-                         'actions': [{'id': 'montrer', 'libelle': 'Montrer l’adresse du cadre',
+        etat, prolonger = etat_cadre(cadre, maintenant)
+        gestes = [{'id': 'prolonger', 'libelle': 'Prolonger d’un an', 'style': 'principal',
+                   'confirmer': None, 'champs': []}] if prolonger else []
+        elements.append({'id': cadre['lien'], 'titre': nom, 'texte': texte, 'etat': etat,
+                         'actions': gestes + [{'id': 'montrer', 'libelle': 'Montrer l’adresse du cadre',
                                       'style': 'normal', 'confirmer': None, 'champs': []},
                                      {'id': 'couper', 'libelle': 'Couper le cadre', 'style': 'danger',
                                       'champs': [], 'confirmer': CONFIRMER_COUPER,
@@ -220,6 +256,8 @@ def agir(ctx, carte, action, element, champs, appel=None, lancer=None):
             raise Refus(500, 'photos', MESSAGE_RELU) from None
         nom = infos.get(entree['lien'], ('Cadre photo',))[0]
         return {'message': 'Voici l’adresse du cadre.', 'fiche': fiche(ctx, nom, cle, entree['nuit'], lancer)}
+    if action == 'prolonger':
+        return _prolonger(ctx, entree, appel)
     if action == 'couper':
         try:
             outils.effacer_lien(ctx, entree, NOM_CLE, appel)
@@ -251,10 +289,12 @@ def _faire(ctx, champs, lancer):
     with _VERROU:
         if len(cadres(ctx)) >= MAX_CADRES:
             raise Refus(409, 'plein', MESSAGE_PLEIN)
+        fin = fin_cadre(ctx.maintenant())
         try:
             _, lien = outils.appel_session(ctx, 'POST', '/api/shared-links', {
                 'type': 'ALBUM', 'albumId': album, 'allowUpload': False, 'allowDownload': False,
-                'showMetadata': False, 'description': 'Cadre photo'}, attendus=(201,), quoi='création du lien')
+                'showMetadata': False, 'description': 'Cadre photo', 'expiresAt': outils.date_immich(fin)},
+                attendus=(201,), quoi='création du lien')
             cle = lien.get('key') if isinstance(lien, dict) else None
             id_lien = lien.get('id') if isinstance(lien, dict) else None
             if not outils.cle_valide(cle) or not outils.uuid_valide(id_lien):
@@ -263,9 +303,40 @@ def _faire(ctx, champs, lancer):
             ctx.journal(f'photos : cadre pas fait ({erreur})')
             raise Refus(500, 'photos', MESSAGE_RATE) from None
         ctx.reglages.ecrire(CLE_CADRES, cadres(ctx) + [{'lien': id_lien, 'album': album,
-                                                        'proprietaire': ctx.responsable['id'], 'nuit': nuit}])
+                                                        'proprietaire': ctx.responsable['id'], 'nuit': nuit,
+                                                        'fin': fin.isoformat(timespec='seconds')}])
     ctx.historique('cadre photo fait')
     ctx.journal('photos : cadre photo fait')
     return {'message': ('Le cadre est prêt. Ouvrez l’adresse de la fiche sur la tablette ou la télé, '
                         'ou visez le QR code.'),
             'fiche': fiche(ctx, nom, cle, nuit, lancer)}
+
+
+def _prolonger(ctx, entree, appel=None):
+    fin = fin_cadre(ctx.maintenant())
+    try:
+        outils.appel_proprietaire(ctx, entree['proprietaire'], ['sharedLink.update'], NOM_CLE, 'PATCH',
+                                  f'/api/shared-links/{entree["lien"]}', {'expiresAt': outils.date_immich(fin)},
+                                  quoi='prolongation du lien', appel=appel)
+    except Echec as erreur:
+        ctx.journal(f'photos : cadre pas prolongé ({erreur})')
+        raise Refus(500, 'photos', MESSAGE_PROLONGE_RATE) from None
+    with _VERROU:
+        ctx.reglages.ecrire(CLE_CADRES, [{**c, 'fin': fin.isoformat(timespec='seconds')}
+                                         if c['lien'] == entree['lien'] else c for c in cadres(ctx)])
+    ctx.historique('cadre photo prolongé')
+    ctx.journal('photos : cadre photo prolongé')
+    return {'message': (f'C’est fait{ESPACE}: le cadre reste allumé jusqu’au '
+                        f'{outils.date_lisible(fin, ctx.maintenant())}. La tablette n’a rien à refaire.')}
+
+
+def a_faire(ctx):
+    """Un cadre dont le lien finit dans le mois, ou a fini : sans nom d'album (page sans mot de passe)."""
+    maintenant = ctx.maintenant()
+    etats = [etat_cadre(c, maintenant) for c in cadres(ctx)]
+    if not any(prolonger for _, prolonger in etats):
+        return []
+    fini = any(etat['phrase'].startswith('Arrêté') for etat, _ in etats)
+    titre = 'Un cadre photo n’affiche plus rien.' if fini else 'Un cadre photo s’arrête bientôt.'
+    return [{'id': 'cadre-a-prolonger', 'niveau': 'attention', 'titre': titre,
+             'texte': f'Dans Photos, Cadre photo, appuyez sur «{ESPACE}Prolonger d’un an{ESPACE}».', 'lien': LIEN}]

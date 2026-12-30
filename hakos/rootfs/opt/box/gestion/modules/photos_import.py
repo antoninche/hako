@@ -56,6 +56,7 @@ from pathlib import Path
 import envoi_photos
 import exports_fichiers
 import exports_photos
+import moteur_copie
 import personnes
 from contexte import ESPACE, Echec, Refus
 from disques import DEBRANCHE, EJECTE, OCCUPE, OUVERTURE, ErreurDisque, liste_ou_rien, sans_debranchez
@@ -668,7 +669,9 @@ def ranger(ctx, disque, id_compte, prenom, quoi, avancement, arret, monte=os.pat
                     'debrancher': consigne}
         try:
             resultat = envoi_photos.envoyer(ctx, id_compte, fichiers, avancement, arret_ou_parti,
-                                            nom=NOM_CLE, base=base)
+                                            nom=NOM_CLE, base=base,
+                                            tient=moteur_copie.garde_place(
+                                                lambda: moteur_copie.libre(ctx.chemins.immich)))
         except envoi_photos.EchecEnvoi as erreur:
             ctx.journal(f'photos d’un disque : envoi arrêté ({erreur})')
             ejecte = _finir(ctx, disque)

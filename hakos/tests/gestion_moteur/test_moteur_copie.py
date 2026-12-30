@@ -904,6 +904,96 @@ class RemiseDansLaHako(unittest.TestCase):
                          {'a_.jpg': 'étoile', 'a_ (2).jpg': 'question', 'CON_.jpg': 'réservé'})
 
 
+class RemiseProtegee(unittest.TestCase):
+    """Remise et copie de dossiers face à un disque abîmé ou piégé (audit du 30/12, F5 à F9)."""
+
+    def setUp(self):
+        self.banc = Banc()
+        self.addCleanup(self.banc.fermer)
+        self.disque = self.banc.disque('Fichiers/Léa')
+        self.cible = self.banc.box / 'nextcloud' / 'html' / 'data' / 'lea@hako.local' / 'files' / 'Remis'
+
+    def test_noms_que_nextcloud_refuse_changes(self):
+        # copie.py passe exports_fichiers.nom_pour_nextcloud (essayé dans tests/gestion/test_copie.py).
+        ecrire(self.disque / '.htaccess', 'Deny from all')
+        ecrire(self.disque / 'Sous' / 'IMG.jpg', 'photo')
+        bilan = copier_vers_hako(self.disque, self.cible,
+                                 noms=lambda nom: 'htaccess.txt' if nom == '.htaccess' else nom.upper())
+        self.assertEqual(bilan['copies'], 2)
+        self.assertEqual(tous_les_fichiers(self.cible), ['SOUS/IMG.JPG', 'htaccess.txt'])
+
+    def test_plus_de_place_rien_n_est_ecrit(self):
+        ecrire(self.disque / 'IMG.jpg', 'photo')
+        with self.assertRaises(moteur_copie.ErreurCopie) as erreur:
+            copier_vers_hako(self.disque, self.cible, tient=lambda taille: False)
+        self.assertEqual((erreur.exception.cause, erreur.exception.message), ('plein', moteur_copie.PLEIN_HAKO))
+        self.assertEqual(tous_les_fichiers(self.cible), [])
+
+    def test_la_place_est_mesuree_de_nouveau_quand_elle_manque(self):
+        mesures = iter([moteur_copie.MARGE_HAKO + 100, moteur_copie.MARGE_HAKO + 100, moteur_copie.MARGE_HAKO])
+        tient = moteur_copie.garde_place(lambda: next(mesures))
+        self.assertTrue(tient(60))
+        self.assertTrue(tient(30))       # estimation : 10 octets restent
+        self.assertTrue(tient(40))       # ne suffit plus : mesuré de nouveau (100 octets)
+        self.assertFalse(tient(70))      # ne suffit plus : mesuré de nouveau, plus rien au-delà de la marge
+        self.assertTrue(moteur_copie.garde_place(lambda: None)(10 ** 15))
+
+    def test_pas_plus_de_64_niveaux(self):
+        dossier = self.disque
+        for _ in range(moteur_copie.PROFONDEUR_MAX + 6):
+            dossier = dossier / 'd'
+        ecrire(dossier / 'tout-en-bas.txt', 'loin')
+        ecrire(self.disque / 'IMG.jpg', 'photo')
+        self.assertEqual(moteur_copie._compter(self.disque), (1, 5))
+        bilan = copier_vers_hako(self.disque, self.cible)
+        self.assertEqual(bilan['copies'], 1)
+        self.assertEqual(bilan['illisibles'], 1)
+        self.assertEqual(tous_les_fichiers(self.cible), ['IMG.jpg'])
+
+    def test_compter_ecoute_l_arret(self):
+        ecrire(self.disque / 'IMG.jpg', 'photo')
+        with self.assertRaises(ArretDemande):
+            moteur_copie._compter(self.disque, lambda: True, ArretDemande)
+
+    def test_un_dossier_deja_lu_ne_l_est_pas_deux_fois(self):
+        self.disque.mkdir(parents=True, exist_ok=True)
+        vus = set()
+        self.assertFalse(moteur_copie._deja_vu(str(self.disque), vus))
+        self.assertTrue(moteur_copie._deja_vu(str(self.disque) + '/.', vus))
+
+    def test_un_dossier_de_la_hako_remplace_par_un_lien_n_est_pas_suivi(self):
+        racine = self.banc.photos
+        ecrire(racine / 'Album' / 'IMG.jpg', 'photo')
+        ailleurs = self.banc.base / 'ailleurs'
+        ecrire(ailleurs / 'IMG.jpg', 'hors de la HAKO')
+        descripteur, mesure = moteur_copie._ouvrir_source(str(racine / 'Album' / 'IMG.jpg'), str(racine))
+        os.close(descripteur)
+        self.assertEqual(mesure.st_size, 5)
+        os.rename(racine / 'Album', racine / 'Album-vrai')
+        os.symlink(ailleurs, racine / 'Album')
+        self.assertEqual(moteur_copie._ouvrir_source(str(racine / 'Album' / 'IMG.jpg'), str(racine)),
+                         (None, 'sautes'))
+        self.assertEqual(moteur_copie._ouvrir_source(str(racine / '..' / 'ailleurs' / 'IMG.jpg'), str(racine)),
+                         (None, 'illisibles'))
+
+
+class FichiersDeLaCopieTropGros(unittest.TestCase):
+    def test_manifeste_trop_gros_ou_trop_profond_compte_pour_vide(self):
+        with tempfile.TemporaryDirectory() as racine:
+            dossier = Path(racine) / 'HAKO' / '.hako'
+            dossier.mkdir(parents=True)
+            (dossier / 'empreintes.json').write_text('[' * 100000 + ']' * 100000)
+            (dossier / 'copie.json').write_text('{"a":' * 100000 + '1' + '}' * 100000)
+            self.assertEqual(moteur_copie.lire_manifeste(racine), {})
+            self.assertEqual(moteur_copie.lire_etat(racine), {})
+            with open(dossier / 'copie.json', 'wb') as fichier:
+                fichier.truncate(moteur_copie.ETAT_MAX + 1)
+            with self.assertRaises(OSError) as erreur:
+                moteur_copie._ouvrir_texte(dossier / 'copie.json', moteur_copie.ETAT_MAX)
+            self.assertEqual(erreur.exception.errno, errno.EFBIG)
+            self.assertEqual(moteur_copie.lire_etat(racine), {})
+
+
 class EcritureAtomique(unittest.TestCase):
     def test_fichier_entier_sans_provisoire_laisse(self):
         with tempfile.TemporaryDirectory() as dossier:

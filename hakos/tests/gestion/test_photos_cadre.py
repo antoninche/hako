@@ -92,15 +92,19 @@ class Cadre(Base):
         # showMetadata faux : sinon Immich rendrait noms de fichiers, chemins (prénom) et exifInfo (GPS,
         # appareil) à tout appareil qui a l'adresse du cadre.
         self.assertEqual(corps, {'type': 'ALBUM', 'albumId': ID_ALBUM, 'allowUpload': False,
-                                 'allowDownload': False, 'showMetadata': False, 'description': 'Cadre photo'})
+                                 'allowDownload': False, 'showMetadata': False, 'description': 'Cadre photo',
+                                 'expiresAt': '2027-12-28T22:59:00.000Z'})
         fiche = reponse['fiche']
         self.assertIn('avec sa date', fiche['note'])
         self.assertNotIn('ville', fiche['note'])
         self.assertEqual(fiche['adresse'], 'http://hako-photos.local/cadre/#' + CLE + '&nuit=23-7')
         self.assertEqual(fiche['qr'], AVEC_MARGE)
         self.assertEqual(fiche['lignes'][0], {'libelle': 'Album', 'valeur': 'Vacances 2026'})
+        # Jamais un lien sans fin : un appareil passé dans la maison le garderait à vie.
         self.assertEqual(photos_cadre.cadres(ctx), [{'lien': ID_LIEN, 'album': ID_ALBUM,
-                                                      'proprietaire': ID_RESPONSABLE, 'nuit': '23-7'}])
+                                                      'proprietaire': ID_RESPONSABLE, 'nuit': '23-7',
+                                                      'fin': '2027-12-28T23:59:00+01:00'}])
+        self.assertEqual(photos_cadre.a_faire(ctx), [])
         self.assertNotIn(CLE, (ctx.chemins.gestion / 'reglages.json').read_text())
         self.assertEqual(self.mots(), ['cadre photo fait'])
         sans_donnee_personnelle(self, self.journal, CLE, ID_LIEN, 'Vacances')
@@ -154,6 +158,47 @@ class Cadre(Base):
         self.docker.pendant = lambda: ctx.reglages.ecrire('photos_cadre.cadres', [ancien, nouveau])
         photos_cadre.cartes(ctx)
         self.assertEqual([c['lien'] for c in photos_cadre.cadres(ctx)], [ID_LIEN_2])
+
+    def test_le_dernier_mois_le_cadre_se_prolonge(self):
+        cadre = {'lien': ID_LIEN, 'album': ID_ALBUM, 'proprietaire': ID_RESPONSABLE, 'nuit': '22-7',
+                 'fin': '2027-01-20T23:59:00+01:00'}
+        ctx = self.preparer([cadre])
+        self.docker.sql[photos_invites.SQL_LIENS] = [[ID_LIEN, 'Vacances 2026', '240']]
+        element, = photos_cadre.cartes(ctx)[0]['elements']
+        self.assertEqual(element['etat'], {'niveau': 'attention',
+                                           'phrase': 'Allumé jusqu’au mercredi 20 janvier 2027.'})
+        self.assertEqual([a['id'] for a in element['actions']], ['prolonger', 'montrer', 'couper'])
+        rappel, = photos_cadre.a_faire(ctx)
+        self.assertEqual(rappel['titre'], 'Un cadre photo s’arrête bientôt.')
+        sans_donnee_personnelle(self, [rappel['titre'], rappel['texte']], 'Vacances', ID_LIEN)
+        self.immich.reponses[('PATCH', f'/api/shared-links/{ID_LIEN}')] = (200, {'id': ID_LIEN})
+        reponse = photos_cadre.agir(ctx, 'photos_cadre', 'prolonger', ID_LIEN, {})
+        (_, corps), = self.immich.faits('PATCH')
+        self.assertEqual(corps, {'expiresAt': '2027-12-28T22:59:00.000Z'})
+        self.assertIn('La tablette n’a rien à refaire', reponse['message'])
+        self.assertEqual(photos_cadre.cadres(ctx)[0]['fin'], '2027-12-28T23:59:00+01:00')
+        self.assertEqual(photos_cadre.a_faire(ctx), [])
+        self.assertEqual(self.mots(), ['cadre photo prolongé'])
+
+    def test_un_cadre_fini_le_dit(self):
+        cadre = {'lien': ID_LIEN, 'album': ID_ALBUM, 'proprietaire': ID_RESPONSABLE, 'nuit': '22-7',
+                 'fin': '2026-12-01T23:59:00+01:00'}
+        ctx = self.preparer([cadre])
+        rappel, = photos_cadre.a_faire(ctx)
+        self.assertEqual(rappel['titre'], 'Un cadre photo n’affiche plus rien.')
+        etat, prolonger = photos_cadre.etat_cadre(cadre, self.horloge())
+        self.assertTrue(prolonger)
+        self.assertEqual(etat['phrase'], 'Arrêté depuis le mardi 1er décembre.')
+
+    def test_un_lien_pas_prolonge_ne_change_rien(self):
+        cadre = {'lien': ID_LIEN, 'album': ID_ALBUM, 'proprietaire': ID_RESPONSABLE, 'nuit': '22-7',
+                 'fin': '2027-01-20T23:59:00+01:00'}
+        ctx = self.preparer([cadre])
+        self.immich.reponses[('PATCH', f'/api/shared-links/{ID_LIEN}')] = (400, {'message': 'non'})
+        with self.assertRaises(Refus) as refus:
+            photos_cadre.agir(ctx, 'photos_cadre', 'prolonger', ID_LIEN, {})
+        self.assertEqual(refus.exception.message, photos_cadre.MESSAGE_PROLONGE_RATE)
+        self.assertEqual(photos_cadre.cadres(ctx)[0]['fin'], '2027-01-20T23:59:00+01:00')
 
     def test_un_cadre_inconnu_est_perime(self):
         with self.assertRaises(Refus) as refus:

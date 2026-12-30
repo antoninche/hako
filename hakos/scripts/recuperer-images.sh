@@ -8,7 +8,10 @@
 #   - l'enregistre par son étiquette avec docker save dans images/<nom>.tar.
 # Les fichiers compose de la box n'utilisent que les étiquettes : docker load ne garde pas les
 # empreintes du registre. Une archive à jour n'est pas refaite : images/<nom>.tar.ref note
-# l'étiquette, l'empreinte figée et l'identifiant de l'image enregistrée.
+# l'étiquette, l'empreinte figée et l'identifiant de l'image enregistrée ; images/<nom>.tar.sha256,
+# l'empreinte SHA-256 de l'archive elle-même. L'étape 02 de pi-gen la revérifie et la range dans
+# /opt/box/images/SHA256SUMS, que le premier démarrage revérifie avant docker load : une archive
+# tronquée ou abîmée entre le Mac et le SSD n'est jamais chargée.
 #
 # Usage :
 #   scripts/recuperer-images.sh             prépare les archives (demande le moteur Docker)
@@ -72,6 +75,15 @@ verifier_forme() {
 	fi
 }
 
+# Empreinte SHA-256 d'un fichier (sha256sum sous Linux, shasum sur le Mac).
+empreinte_fichier() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum -- "$1" | cut -d ' ' -f 1
+	else
+		shasum -a 256 -- "$1" | cut -d ' ' -f 1
+	fi
+}
+
 # Taille lisible d'un nombre d'octets.
 taille() {
 	awk -v o="$1" 'BEGIN { if (o >= 1073741824) printf "%.2f Gio", o / 1073741824; else printf "%.0f Mio", o / 1048576 }'
@@ -99,8 +111,18 @@ if [ "$MODE" = verifier ]; then
 			*)
 				echo "Erreur : images/$nom.tar ne correspond pas à versions.env (attendu : $image $empreinte)." >&2
 				erreurs=$((erreurs + 1))
+				continue
 				;;
 		esac
+		attendue=""
+		[ -f "$archive.sha256" ] && attendue="$(tr -d '[:space:]' <"$archive.sha256")"
+		if [[ ! "$attendue" =~ ^[0-9a-f]{64}$ ]]; then
+			echo "Erreur : images/$nom.tar.sha256 manque ou est abîmé." >&2
+			erreurs=$((erreurs + 1))
+		elif [ "$(empreinte_fichier "$archive")" != "$attendue" ]; then
+			echo "Erreur : images/$nom.tar a changé depuis son enregistrement (empreinte SHA-256 différente)." >&2
+			erreurs=$((erreurs + 1))
+		fi
 	done 3<<<"$ARCHIVES"
 	shopt -s nullglob
 	for archive in "$DOSSIER"/*.tar; do
@@ -203,7 +225,7 @@ while read -r nom image empreinte <&3; do
 		etat="à jour"
 	else
 		echo "Enregistrement de $image dans images/$nom.tar..."
-		rm -f "$archive.ref" "$archive.partiel"
+		rm -f "$archive.ref" "$archive.sha256" "$archive.partiel"
 		if [ "$save_plateforme" -eq 1 ]; then
 			docker save --platform "$PLATEFORME" -o "$archive.partiel" "$image"
 		else
@@ -212,6 +234,9 @@ while read -r nom image empreinte <&3; do
 		mv -f "$archive.partiel" "$archive"
 		printf '%s\n' "$note" >"$archive.ref"
 		etat="enregistrée"
+	fi
+	if [ ! -s "$archive.sha256" ]; then
+		empreinte_fichier "$archive" >"$archive.sha256"
 	fi
 	octets="$(wc -c <"$archive" | tr -d '[:space:]')"
 	total=$((total + octets))

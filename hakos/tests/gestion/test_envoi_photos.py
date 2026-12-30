@@ -366,6 +366,22 @@ class Envoi(unittest.TestCase):
             self.assertNotIn(recu['cle'], ligne)
             self.assertNotIn('IMG_', ligne)
 
+    def test_plus_de_place_l_envoi_s_arrete(self):
+        # Un disque rempli jusqu'au bout arrêterait les bases d'Immich et de Nextcloud.
+        tailles = []
+
+        def tient(taille):
+            tailles.append(taille)
+            return len(tailles) < 2
+        with self.assertRaises(envoi_photos.EchecEnvoi) as echec:
+            envoi_photos.envoyer(self.ctx, ID_MARC, self.fichiers, self.avancement, lambda: False,
+                                 base=self.serveur.base, tient=tient)
+        self.assertEqual(len(self.serveur.recus), 1)
+        self.assertEqual(echec.exception.resultat['envoyees'], 1)
+        self.assertTrue(echec.exception.phrase.startswith('La HAKO n’a plus de place pour les photos'))
+        self.assertIn('1 photo rangée sur 3.', echec.exception.phrase)
+        self.assertEqual(self.docker.cles(), (1, 1))     # la clé temporaire est retirée
+
     def test_refus_d_immich(self):
         self.serveur.refuses.add('MVI_0003.MOV')
         self.assertEqual(self.envoyer(), {'envoyees': 2, 'deja_la': 0, 'refusees': 1, 'illisibles': 0})

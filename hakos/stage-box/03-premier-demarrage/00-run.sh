@@ -108,6 +108,10 @@ shopt -s nullglob
 archives=("$BOITE"/images/*.tar)
 shopt -u nullglob
 [ ${#archives[@]} -gt 0 ] || erreur "aucune archive d'image Docker dans /opt/box/images."
+(cd "$BOITE/images" && sha256sum --quiet --strict -c SHA256SUMS) ||
+	erreur "/opt/box/images/SHA256SUMS manque ou ne correspond pas aux archives."
+[ "$(wc -l <"$BOITE/images/SHA256SUMS")" -eq ${#archives[@]} ] ||
+	erreur "/opt/box/images/SHA256SUMS ne couvre pas toutes les archives."
 
 # Modèles d'Immich (copiés par l'étape 02) : chaque modèle de modeles.lock a son dossier et au
 # moins un model.onnx, chaque fichier est là, à sa taille.
