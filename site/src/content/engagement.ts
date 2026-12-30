@@ -68,7 +68,7 @@ const proSubscription: Paragraph = subscription
       formatEur(subscription.monthlyEur),
       '\u00a0',
       orMissing(subscription.taxStatus, missingPrice.subscriptionTax(pro)),
-      ' par mois : assistance prioritaire, mises à jour et maintenance gérées par nous. Durée d’engagement : ',
+      ' par mois et par box : assistance prioritaire, mises à jour et maintenance gérées par nous, disque de secours fourni. Durée d’engagement : ',
       orMissing(subscription.commitment, missingPrice.commitment(pro)),
       '.',
     ]
@@ -112,7 +112,7 @@ export const engagement = {
           'Sans votre demande, nous n’avons pas accès à vos données. Chaque box crée ses propres codes secrets, uniques, à son premier démarrage. À l’installation, c’est elle qui crée les comptes et invente les mots de passe, chez vous.',
         ],
         [
-          'Quand nous vous aidons à rapatrier vos photos depuis Google Photos ou iCloud, c’est vous qui vous connectez à votre compte : nous ne voyons jamais vos identifiants.',
+          'Quand nous vous aidons à rapatrier vos photos et vos fichiers depuis Google, Apple, Microsoft ou Dropbox, c’est vous qui vous connectez à vos comptes : nous ne voyons jamais vos identifiants.',
         ],
         [proMaintenance],
       ],

@@ -50,29 +50,40 @@ export const launch = {
 /* ---------- Accès depuis l'extérieur de la maison ---------- */
 
 /**
- * Aucun port ouvert, donc pas d'accès depuis l'extérieur de la maison. Ce
- * n'est pas prévu : c'est un choix de sécurité de l'équipe. Les pages
- * écrivent ces phrases dans cet ordre : la raison, la contrepartie, puis ce
- * choix.
+ * Hako Home : aucun port ouvert, donc pas d'accès depuis l'extérieur de la
+ * maison. Ce n'est pas prévu : c'est un choix de sécurité de l'équipe. Les
+ * pages écrivent ces phrases dans cet ordre : la raison, la contrepartie, puis
+ * ce choix. Hako Pro seule aura un tunnel (décision du 30/12/2026, voir
+ * proRemoteAccess).
  */
 export const remoteAccess = {
   reason:
     'Aucun port n’est ouvert vers internet (un port, c’est une porte d’entrée vers la box) : vos données ne quittent pas la maison.',
   consequence:
     'La contrepartie : vous ne pouvez pas accéder à vos données depuis l’extérieur de la maison.',
-  choice: 'Ce n’est pas prévu : c’est un choix de sécurité.',
+  choice:
+    'Pour Hako Home, ce n’est pas prévu : c’est un choix de sécurité. Seule Hako Pro proposera un accès depuis l’extérieur, par un tunnel chiffré réservé à l’équipe.',
 } as const;
+
+/**
+ * Hako Pro : accès de l'équipe depuis l'extérieur par un tunnel WireGuard, si
+ * le client le veut (décision du 30/12/2026). Au futur tant que HakOS ne
+ * contient pas ce tunnel.
+ */
+export const proRemoteAccess =
+  'Avec Hako Pro, si vous le voulez, votre équipe pourra ouvrir ses fichiers depuis l’extérieur, par un tunnel chiffré avec le logiciel libre WireGuard. Un seul port sera ouvert, et il ne répondra qu’aux téléphones et aux ordinateurs que vous aurez ajoutés. Quand quelqu’un quitte l’équipe, vous retirez son accès.';
 
 /* ---------- Maintenance de Hako Pro ---------- */
 
 /**
- * La maintenance à distance de Hako Pro : un tunnel WireGuard, mis en place
- * seulement à la demande du client (réponse de l'équipe, 13 novembre 2026).
- * Repris par Notre engagement (« Zéro accès »), la page Offres et la FAQ.
- * Au futur tant que HakOS ne contient pas ce tunnel.
+ * La maintenance à distance de Hako Pro : un tunnel WireGuard, ouvert par le
+ * client (13 novembre 2026), qui donne à l'équipe la gestion de la box sans
+ * les fichiers (30 décembre 2026). Repris par Notre engagement (« Zéro
+ * accès »), la page Offres et la FAQ. Au futur tant que HakOS ne contient pas
+ * ce tunnel.
  */
 export const proMaintenance =
-  'Pour Hako Pro, la maintenance à distance passera par un tunnel chiffré entre votre box et nous, avec le logiciel libre WireGuard. Il ne sera ouvert que si vous demandez la maintenance : sans votre demande, nous n’aurons aucun accès à votre box.';
+  'Pour Hako Pro, la maintenance à distance passera par un tunnel chiffré entre votre box et nous, avec le logiciel libre WireGuard. C’est vous qui l’ouvrirez, depuis la page de gestion de votre box, pour la durée de votre choix. Nous verrons l’état de la box, jamais vos photos ni vos fichiers, et tout ce que nous ferons sera écrit dans l’historique de la box. Sans votre accord, nous n’aurons aucun accès.';
 
 /* ---------- Ouverture de Hako Pro ---------- */
 
@@ -100,21 +111,35 @@ export const homePageLicense = 'GNU GPL v3 ou version ultérieure';
 /**
  * La copie sur un disque USB existe dans « Gérer ma HAKO », mais elle n'a été
  * essayée que dans une machine virtuelle et n'est pas dans HakOS 1.0.0 :
- * jamais présentée comme prête.
+ * jamais présentée comme prête pour Hako Home. Hako Pro, qui ouvrira plus
+ * tard, sera livrée avec un disque de secours (décision du 30/12/2026).
  */
+const proBackupDisk = pricing.offers.pro.backupDisk ?? '';
+
 export const backupCopy = {
   sentence: [
-    'La copie de secours sur un disque USB ne fait pas partie de la première version.',
+    'Avec Hako Home, la copie de secours sur un disque USB ne fait pas partie de la première version.',
   ] satisfies FactText,
   /** Conseil écrit juste après la phrase, là où l’on présente la box. */
   advice: 'En attendant, gardez une autre copie de vos photos les plus précieuses.',
+  /** Hako Pro : le disque de secours fourni. */
+  pro: `Hako Pro sera livrée avec un disque de secours de ${proBackupDisk}\u00a0: la box y recopiera vos fichiers, et vous rappellera de le brancher s’il reste trop longtemps débranché.`,
 } as const;
 
 /* ---------- Le déménageur ---------- */
 
 /**
+ * D'où le déménageur rapatrie les photos et les fichiers (déménageurs de
+ * HakOS, 29/12/2026). Les plus connus seulement : peu de noms, faciles à lire.
+ */
+export const moverSources = {
+  photos: 'Google Photos ou iCloud',
+  files: 'Google Drive, iCloud Drive, OneDrive, Dropbox ou un ancien disque dur',
+} as const;
+
+/**
  * Le déménageur : notre aide pour rapatrier vos photos et vos fichiers depuis
- * Google Photos ou iCloud. Les offres qui le comprennent sont écrites ici, une
+ * Google, Apple, Microsoft, Dropbox ou un ancien disque. Les offres qui le comprennent sont écrites ici, une
  * seule fois : les deux, l'équipe l'a confirmé. L'étiquette de l'accueil, les
  * cartes des offres (accueil et page Offres), le tableau comparatif, les
  * Tutoriels et la FAQ en découlent.

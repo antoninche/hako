@@ -14,15 +14,14 @@ import { waitlistFor } from '../../data/navigation';
 import { pricing } from '../../data/tarifs';
 import { orMissing } from '../../lib/texte/inline';
 import { formatEur, formatList } from '../../lib/format';
+import { findStorage } from '../../lib/tarifs/pricing';
 
 const { home, pro } = pricing.offers;
 
-const included = pricing.storage.find((option) => option.id === pricing.includedStorage);
-if (!included) {
-  throw new Error('Accueil : le stockage inclus (includedStorage) est absent de pricing.storage.');
-}
+const included = findStorage(pricing, home.includedStorage);
+const proIncluded = findStorage(pricing, pro.includedStorage);
 const extraStorage = pricing.storage
-  .filter((option) => option.id !== pricing.includedStorage)
+  .filter((option) => option.id !== home.includedStorage)
   .map((option) => option.label);
 
 /** Montant et statut de TVA, par exemple « 100 € TTC » (statut omis s'il manque). */
@@ -43,7 +42,7 @@ if (!subscription) {
   throw new Error('Accueil : l’abonnement de Hako Pro est absent de src/data/tarifs.ts.');
 }
 const proValues = {
-  stockage: included.label,
+  stockage: proIncluded.label,
   mensuel: formatEur(subscription.monthlyEur),
   taxeAbonnement: orMissing(subscription.taxStatus, missingPrice.subscriptionTax(pro)),
   engagement: orMissing(subscription.commitment, missingPrice.commitment(pro)),
@@ -98,7 +97,11 @@ const proValues = {
       <p class="offers__storage">
         <RichText
           text={offers.storageNote}
-          values={{ inclus: included.label, options: formatList(extraStorage) }}
+          values={{
+            inclus: included.label,
+            options: formatList(extraStorage, 'or'),
+            inclusPro: proIncluded.label,
+          }}
         />
       </p>
       <a class="offers__compare" href={offers.compare.href}>

@@ -41,10 +41,21 @@ export function findStorage(pricing: Pricing, id: StorageId): StorageOption {
   return option;
 }
 
+/** Capacités qu'une offre propose : la sienne seule, ou toutes celles du fichier des tarifs. */
+export function storageChoices(pricing: Pricing, offerId: OfferId): readonly StorageOption[] {
+  const offer = findOffer(pricing, offerId);
+  return offer.moreStorage ? pricing.storage : [findStorage(pricing, offer.includedStorage)];
+}
+
 export function computeQuote(pricing: Pricing, offerId: OfferId, storageId: StorageId): Quote {
   const offer = findOffer(pricing, offerId);
   const storage = findStorage(pricing, storageId);
-  const storageExtraEur = storage.extraEur;
+  if (!storageChoices(pricing, offerId).includes(storage)) {
+    throw new Error(`${offer.name} ne propose pas ${storage.label}`);
+  }
+  // Le stockage compris de l'offre ne coûte rien de plus ; les suppléments ne valent
+  // que pour une offre qui laisse choisir (Hako Home).
+  const storageExtraEur = storageId === offer.includedStorage ? 0 : storage.extraEur;
   const oneTimeKnownEur = offer.priceEur + (storageExtraEur ?? 0);
   const oneTimeTotalEur = storageExtraEur === null ? null : oneTimeKnownEur;
   return {
@@ -66,6 +77,6 @@ export function quoteKey(offerId: OfferId, storageId: StorageId): string {
 /** Toutes les combinaisons possibles, dans l'ordre du fichier des tarifs. */
 export function listQuotes(pricing: Pricing): readonly Quote[] {
   return OFFER_IDS.flatMap((offerId) =>
-    pricing.storage.map((option) => computeQuote(pricing, offerId, option.id)),
+    storageChoices(pricing, offerId).map((option) => computeQuote(pricing, offerId, option.id)),
   );
 }

@@ -19,8 +19,10 @@ import {
   launch,
   missingPrice,
   moverOffers,
+  moverSources,
   noPayment,
   proMaintenance,
+  proRemoteAccess,
   remoteAccess,
   warranty,
 } from '../data/faits.ts';
@@ -34,8 +36,10 @@ import { formatList } from '../lib/format.ts';
 const home = pricing.offers.home;
 
 const pro = pricing.offers.pro;
-const includedStorage = findStorage(pricing, pricing.includedStorage);
-const extraStorage = pricing.storage.filter((option) => option.id !== pricing.includedStorage);
+const includedStorage = findStorage(pricing, home.includedStorage);
+const proStorage = findStorage(pricing, pro.includedStorage);
+const proBackupDisk = pro.backupDisk ?? '';
+const extraStorage = pricing.storage.filter((option) => option.id !== home.includedStorage);
 const extraStorageLabels = formatList(
   extraStorage.map((option) => option.label),
   'or',
@@ -49,7 +53,7 @@ const moverItem = (offer: OfferId): readonly RichText[] =>
   moverOffers.includes(offer)
     ? [
         [
-          'Le déménageur : nous vous aidons à rapatrier vos photos et vos fichiers depuis Google Photos ou iCloud. Vous vous connectez vous-même à votre compte : nous ne voyons jamais vos identifiants.',
+          `Le déménageur\u00a0: nous vous aidons à rapatrier vos photos depuis ${moverSources.photos}, et vos fichiers depuis ${moverSources.files}. Vous vous connectez vous-même à vos comptes\u00a0: nous ne voyons jamais vos identifiants.`,
         ],
       ]
     : [];
@@ -93,15 +97,17 @@ export const offerCopy: Readonly<Record<OfferId, OfferCopy>> = {
   pro: {
     summary:
       'Pour partager les fichiers, l’agenda et les contacts de votre équipe, avec un bilan de santé de la box chaque mois.',
-    payment: 'Achat de la box et abonnement d’assistance.',
+    payment: 'Achat de la box et abonnement d’assistance, par box et non par personne.',
     included: [
-      ['La box et, dans notre zone, son installation et une formation sur place'],
+      ['La box, gravée « PRO », et, dans notre zone, son installation et une formation sur place'],
       ...moverItem('pro'),
-      [`${includedStorage.label} de stockage`],
+      [`${proStorage.label} de stockage`],
+      [`Un disque de secours de ${proBackupDisk}, où la box recopie vos fichiers`],
       [
         'Des comptes pour toute l’équipe, avec des droits d’accès par dossier : chacun voit les dossiers qui le concernent',
       ],
       ['Un agenda et des contacts partagés'],
+      ['Si vous le voulez, l’accès aux fichiers depuis l’extérieur, par un tunnel chiffré'],
       ['Un bilan de santé de la box, chaque mois'],
       [
         'L’assistance prioritaire, avec une réponse garantie sous ',
@@ -159,12 +165,14 @@ export const offresPage = {
   storage: {
     title: 'Le stockage',
     text: [
-      'Les deux offres comprennent ',
+      `${home.name} comprend `,
       includedStorage.label,
-      ' de stockage. Un téraoctet (To) vaut 1 000 gigaoctets (Go), l’unité qu’affiche votre téléphone pour sa mémoire.',
+      ` de stockage, ${pro.name} `,
+      proStorage.label,
+      '. Un téraoctet (To) vaut 1 000 gigaoctets (Go), l’unité qu’affiche votre téléphone pour sa mémoire.',
     ] satisfies RichText,
-    more: 'Vous avez beaucoup de photos et de vidéos ? Vous pourrez choisir plus grand à l’achat, pour Hako Home comme pour Hako Pro.',
-    listLabel: 'Capacités proposées',
+    more: `Vous avez beaucoup de photos et de vidéos\u00a0? Avec ${home.name}, vous pourrez choisir plus grand à l’achat.`,
+    listLabel: `Capacités proposées pour ${home.name}`,
     included: 'Compris',
   },
 
@@ -219,12 +227,22 @@ export const offresPage = {
       {
         label: 'Stockage compris',
         home: [includedStorage.label],
-        pro: [includedStorage.label],
+        pro: [proStorage.label],
       },
       {
         label: 'Plus de stockage',
         home: [`${extraStorageLabels}, en supplément`],
-        pro: [`${extraStorageLabels}, en supplément`],
+        pro: 'no',
+      },
+      {
+        label: 'Disque de secours fourni',
+        home: 'no',
+        pro: [proBackupDisk],
+      },
+      {
+        label: 'Accès depuis l’extérieur',
+        home: 'no',
+        pro: ['Par un tunnel chiffré, si vous le voulez'],
       },
       {
         label: 'Mises à jour',
@@ -269,12 +287,16 @@ export const offresPage = {
         text: [remoteAccess.reason, ' ', remoteAccess.consequence, ' ', remoteAccess.choice],
       },
       {
+        title: 'Depuis l’extérieur, avec Hako Pro',
+        text: [proRemoteAccess],
+      },
+      {
         title: 'La maintenance de Hako Pro',
         text: [proMaintenance],
       },
       {
         title: 'La copie de secours',
-        text: [...backupCopy.sentence, ' ', backupCopy.advice],
+        text: [...backupCopy.sentence, ' ', backupCopy.advice, ' ', backupCopy.pro],
       },
       {
         title: 'Notre zone d’intervention',

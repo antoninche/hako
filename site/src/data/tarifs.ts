@@ -27,6 +27,8 @@ export interface Subscription {
   readonly commitment: string | null;
   /** Délai de réponse garanti du support prioritaire ; null = à décider. */
   readonly responseTime: string | null;
+  /** Ce que couvre le montant, en clair (ex. « par box, et non par personne »). */
+  readonly scope?: string;
 }
 
 export interface Offer {
@@ -37,6 +39,12 @@ export interface Offer {
   readonly audience: string;
   /** Prix d'achat unique, en euros. */
   readonly priceEur: number;
+  /** Stockage compris dans le prix d'achat. */
+  readonly includedStorage: StorageId;
+  /** Vrai si l'on peut choisir plus grand à l'achat (suppléments de pricing.storage). */
+  readonly moreStorage: boolean;
+  /** Disque de copie de secours fourni avec la box, capacité affichée ; absent = aucun. */
+  readonly backupDisk?: string;
   /** « TTC », « HT »… ; null = à confirmer. */
   readonly taxStatus: string | null;
   /** Abonnement d'assistance, seulement pour les offres qui en ont un. */
@@ -60,8 +68,9 @@ export interface StorageOption {
 export interface Pricing {
   readonly currency: 'EUR';
   readonly offers: Readonly<Record<OfferId, Offer>>;
+  /** Capacités proposées à l'achat de Hako Home, et leur supplément sur son prix. */
   readonly storage: readonly StorageOption[];
-  /** Stockage inclus dans toutes les offres. */
+  /** Stockage de la box de base, Hako Home (celui que décrivent La box et l'accueil). */
   readonly includedStorage: StorageId;
 }
 
@@ -74,6 +83,8 @@ export const pricing: Pricing = {
       audience: 'Pour les familles',
       priceEur: 750,
       taxStatus: 'TTC',
+      includedStorage: '1to',
+      moreStorage: true,
       securityUpdates: '5 ans, renouvelables',
       afterSalesRateEur: 100,
       afterSalesTaxStatus: 'TTC',
@@ -82,14 +93,20 @@ export const pricing: Pricing = {
       id: 'pro',
       name: 'Hako Pro',
       audience: 'Pour les petites entreprises',
-      priceEur: 1000,
-      taxStatus: 'TTC',
+      // Prix adoptés par l'équipe le 30/12/2026 (rapport « Hako Pro et prix par stockage ») :
+      // en hors taxes, un SSD de 2 To et un disque de secours de 2 To compris.
+      priceEur: 1100,
+      taxStatus: 'HT',
+      includedStorage: '2to',
+      moreStorage: false,
+      backupDisk: '2 To',
       afterSalesRateEur: 100,
       afterSalesTaxStatus: 'TTC',
       subscription: {
-        monthlyEur: 25,
-        taxStatus: 'TTC',
+        monthlyEur: 35,
+        taxStatus: 'HT',
         commitment: '2 ans',
+        scope: 'par box, et non par personne',
         // Affiché après « réponse garantie sous » : « sous 48 h ».
         responseTime: '48 h',
       },
@@ -98,7 +115,7 @@ export const pricing: Pricing = {
   storage: [
     { id: '1to', label: '1 To', extraEur: 0 },
     { id: '2to', label: '2 To', extraEur: 200 },
-    { id: '4to', label: '4 To', extraEur: 400 },
+    { id: '4to', label: '4 To', extraEur: 600 },
   ],
   includedStorage: '1to',
 };

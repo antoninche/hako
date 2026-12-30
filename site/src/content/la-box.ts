@@ -90,6 +90,9 @@ export interface Limit {
 
 const includedStorage =
   pricing.storage.find((option) => option.id === pricing.includedStorage)?.label ?? '';
+const proOffer = pricing.offers.pro;
+const proStorage =
+  pricing.storage.find((option) => option.id === proOffer.includedStorage)?.label ?? '';
 const storageOptions = formatList(
   pricing.storage
     .filter((option) => option.id !== pricing.includedStorage)
@@ -147,7 +150,7 @@ export const laBox = {
             'C’est là que sont rangés vos photos et vos fichiers. Un SSD est un disque sans pièce qui bouge. Le nôtre est de type NVMe, un format de disque rapide, et il est posé sur une petite carte d’extension au format M.2.',
           ],
           [
-            `${includedStorage} de stockage inclus, ${storageOptions} en option.`,
+            `${includedStorage} de stockage inclus, ${storageOptions} en option. ${proOffer.name} aura ${proStorage}, et un disque de secours de ${proOffer.backupDisk ?? ''} sera fourni.`,
             ' Le « To », ou téraoctet, mesure la place disponible pour vos fichiers.',
           ],
         ],
@@ -166,7 +169,7 @@ export const laBox = {
           [
             'Un boîtier sobre, imprimé en 3D et posé sur un socle brun foncé. Sur le couvercle, le kanji ',
             { ja: company.kanji },
-            ' (un caractère japonais) en relief ; sur la face avant, le mot HAKO.',
+            ' (un caractère japonais) en relief ; sur la face avant, le mot HAKO. Pour Hako Pro, le même boîtier, avec « PRO » gravé.',
           ],
         ],
       },

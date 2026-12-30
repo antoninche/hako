@@ -21,7 +21,7 @@
  * Typographie : l’apostrophe est ’ ; les espaces avant « : » et « ? » et à
  * l’intérieur des guillemets « » sont insécables.
  */
-import { moverOffers, remoteAccess } from '../data/faits';
+import { moverOffers, moverSources, remoteAccess } from '../data/faits';
 import { routes, waitlistLink, type NavLink } from '../data/navigation';
 import { pricing, type OfferId } from '../data/tarifs';
 import { formatEur } from '../lib/format';
@@ -29,6 +29,8 @@ import { findStorage } from '../lib/tarifs/pricing';
 
 /** Capacité de stockage incluse (src/data/tarifs.ts), écrite dans les phrases. */
 const includedStorageLabel = findStorage(pricing, pricing.includedStorage).label;
+/** Disque de secours fourni avec Hako Pro. */
+const proBackupDisk = pricing.offers.pro.backupDisk ?? '';
 
 /* ------------------------------------------------------------------ */
 /* Types communs                                                       */
@@ -178,7 +180,7 @@ export interface MoverCopy {
 export const mover: MoverCopy = {
   kicker: 'Le déménageur',
   title: 'Vos photos reviennent à la maison',
-  text: 'Vos photos sont sur Google Photos ou iCloud ? Nous vous aidons à les rapatrier sur votre box, avec vos fichiers.',
+  text: `Vos photos sont sur ${moverSources.photos}\u00a0? Vos fichiers sur ${moverSources.files}\u00a0? Nous vous aidons à tout rapatrier sur votre box.`,
   privacy:
     'Vous vous connectez vous-même à votre compte : nous ne voyons jamais vos identifiants, c’est-à-dire l’adresse e-mail et le mot de passe de ce compte.',
   included: `Compris dans ${moverOffers.names}`,
@@ -284,7 +286,9 @@ export interface OffersCopy extends SectionIntro {
  */
 const moverFeature = (offer: OfferId): readonly string[] =>
   moverOffers.includes(offer)
-    ? ['Le déménageur : vos photos rapatriées depuis Google Photos ou iCloud']
+    ? [
+        'Le déménageur : vos photos et vos fichiers rapatriés depuis Google, Apple, Microsoft ou Dropbox',
+      ]
     : [];
 
 export const offers: OffersCopy = {
@@ -306,18 +310,20 @@ export const offers: OffersCopy = {
   },
   pro: {
     illustration: 'offre-pro',
-    priceNote: 'Achat de la box et abonnement d’assistance',
+    priceNote: 'Achat de la box et abonnement d’assistance, par box',
     monthly: '+ {mensuel} {taxeAbonnement} par mois',
     details: [
       'Engagement : {engagement}',
       'Hors garantie, le service après-vente sera facturé {tarifSav} par intervention',
     ],
     features: [
-      'La box, avec {stockage} de stockage',
+      'La box, gravée « PRO », avec {stockage} de stockage',
+      `Un disque de secours de ${proBackupDisk}, où la box recopie vos fichiers`,
       'L’installation et la formation chez vous, dans notre zone',
       ...moverFeature('pro'),
       'Des comptes pour toute l’équipe, avec des droits d’accès par dossier',
       'Un agenda et des contacts partagés',
+      'Si vous le voulez, l’accès aux fichiers depuis l’extérieur, par un tunnel chiffré',
       'Un bilan de santé de la box chaque mois',
       'Une assistance prioritaire, avec une réponse garantie sous {delai}',
       'Les mises à jour et la maintenance, gérées par nous',
@@ -325,7 +331,7 @@ export const offers: OffersCopy = {
     cta: 'Rejoindre la liste Hako Pro',
   },
   storageNote:
-    'Les deux offres comprennent {inclus} de stockage. Besoin de plus de place ? {options} sont proposés en option.',
+    'Hako Home comprend {inclus} de stockage, et {options} en option. Hako Pro comprend {inclusPro}.',
   compare: { label: 'Comparer les offres en détail', href: routes.offers },
 };
 
@@ -359,7 +365,7 @@ export const trust: TrustCopy = {
     {
       icon: 'icones/engagement-zero-acces',
       title: 'Zéro accès',
-      text: 'Sans votre demande, nous n’avons pas accès à vos données. À l’installation, votre box crée les comptes et les mots de passe, chez vous. Avec Hako Pro, la maintenance à distance n’aura lieu que si vous la demandez.',
+      text: 'Sans votre demande, nous n’avons pas accès à vos données. À l’installation, votre box crée les comptes et les mots de passe, chez vous. Avec Hako Pro, la maintenance à distance n’aura lieu que si vous l’ouvrez, et sans voir vos fichiers.',
     },
     {
       icon: 'icones/engagement-logiciels-libres',
