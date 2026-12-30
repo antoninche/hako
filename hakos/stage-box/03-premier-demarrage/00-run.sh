@@ -75,7 +75,7 @@ for chemin in lib/commun.sh lib/premier-demarrage.sh lib/phase.sh parefeu/hakos.
 	assistant/assistant.py assistant/comptes.py assistant/foyer.py assistant/installation.py \
 	assistant/mots.txt home/assistant/index.html home/nginx/defaut.conf home/nginx/accueil.conf \
 	home/nginx/assistant.conf home/nginx/photos.conf home/nginx/entetes-page.conf \
-	home/nginx/arret.conf home/nginx/noms.conf home/nginx/mandataire-immich.conf \
+	home/nginx/arret.conf home/nginx/noms.conf home/nginx/mandataire-immich.conf home/nginx/compression.conf \
 	home/site/index.html home/site/accueil.js home/site/arret.html noms/noms.py etat/etat.py \
 	gestion/gestion.py gestion/session.py gestion/travaux.py gestion/reglages.py gestion/contexte.py \
 	gestion/disques.py gestion/moteur_copie.py gestion/modules/__init__.py \

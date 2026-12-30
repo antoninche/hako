@@ -222,7 +222,7 @@ fi
 manque=""
 for chemin in assistant/assistant.py assistant/comptes.py assistant/foyer.py assistant/installation.py \
 	parefeu/hakos.nft home/nginx/defaut.conf home/nginx/accueil.conf home/nginx/assistant.conf \
-	home/nginx/photos.conf home/nginx/entetes-page.conf home/assistant/index.html; do
+	home/nginx/photos.conf home/nginx/entetes-page.conf home/nginx/compression.conf home/assistant/index.html; do
 	[ -s "$boite/$chemin" ] || manque="$manque $chemin"
 done
 mots="$(grep -cE '^[a-z]{4,8}$' "$boite/assistant/mots.txt" 2>/dev/null || echo 0)"
