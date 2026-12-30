@@ -133,7 +133,7 @@ select {
 	margin-top: 0.75rem;
 }
 
-/* Rien à faire : une phrase calme, avec la place réservée à la mascotte (le signe 箱 pour l'instant). */
+/* Rien à faire : une phrase calme, avec le logo de HAKO (le signe 箱). */
 .tout-va-bien {
 	display: flex;
 	align-items: center;
@@ -145,7 +145,7 @@ select {
 	margin: 0;
 }
 
-.mascotte {
+.tout-va-bien-logo {
 	flex: none;
 	width: 3.5rem;
 	height: 3.5rem;

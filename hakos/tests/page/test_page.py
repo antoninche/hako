@@ -476,36 +476,41 @@ class ErreursDeLaPage(unittest.TestCase):
 
     def test_une_grosse_action_attend_son_compte_a_rebours(self):
         # Joué par node (tests/page/page_decompte.js) : demarrer() pour de vrai, minuteries à la main.
-        self.assertIn('const DECOMPTE = 5;', (SITE / 'gerer' / 'gerer.js').read_text(encoding='utf-8'))
+        self.assertIn('const DECOMPTE = 3;', (SITE / 'gerer' / 'gerer.js').read_text(encoding='utf-8'))
         fini = subprocess.run(['node', str(DEPOT / 'tests' / 'page' / 'page_decompte.js'),
                                str(SITE / 'gerer' / 'gerer.js')],
                               capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(fini.returncode, 0, fini.stderr)
         vus = json.loads(fini.stdout)
         annuler = vus['annuler']
-        self.assertEqual(annuler['pendant'], {'visible': True, 'texte': 'Retrait de Tom dans 5\u00a0secondes',
+        self.assertEqual(annuler['pendant'], {'visible': True, 'texte': 'Retrait de Tom dans 3\u00a0secondes',
                                               'bouton': True})
-        self.assertEqual(annuler['apres2s']['texte'], 'Retrait de Tom dans 3\u00a0secondes')
+        self.assertEqual(annuler['apres2s']['texte'], 'Retrait de Tom dans 1\u00a0seconde')
         self.assertEqual(annuler['focus'], 'annuler-bouton')
         # Annulée : rien n'est envoyé, la phrase le dit, puis la bande s'en va.
-        self.assertEqual(annuler['appels'], [])
+        self.assertEqual(annuler['envoyes'], [])
         self.assertEqual(annuler['apres'], {'visible': True, 'texte': 'Annulé\u00a0: rien n’a été fait.',
                                             'bouton': False})
         self.assertFalse(annuler['bandeFinale']['visible'])
-        # Au bout des 5 s, l'action part une fois, pas avant.
-        self.assertEqual((vus['bout']['avant'], vus['bout']['appels']), (0, ['POST agir']))
+        # Au bout des 3 s, l'action part une fois, pas avant.
+        self.assertEqual((vus['bout']['avant'], vus['bout']['envoyes']), ([], ['POST agir']))
         self.assertFalse(vus['bout']['bande']['visible'])
-        # Page cachée ou quittée : annulée (une réponse comme un mot de passe nouveau serait perdue).
-        self.assertFalse(vus['cachee']['part'])
-        self.assertIn('la page a été quittée', vus['cachee']['bande']['texte'])
-        self.assertEqual(vus['quittee'], {'part': False, 'envoyes': ['DELETE session']})
+        # Seul « Annuler » annule. Page cachée ou quittée : l'action part tout de suite, en keepalive
+        # pour aller au bout même si la page se ferme ; la session n'est pas fermée sous elle.
+        self.assertEqual(vus['cachee']['envoyes'], ['POST agir keepalive'])
+        self.assertFalse(vus['cachee']['bande']['visible'])
+        self.assertEqual(vus['quittee']['envoyes'], ['POST agir keepalive'])
+        self.assertEqual(vus['quitteeVide']['envoyes'], ['DELETE session keepalive'])
         # Une demande partie et sans réponse : la session n'est pas fermée sous elle.
         self.assertEqual(vus['quitteeEnRoute']['envoyes'], [])
         # Une seule à la fois : la première part quand la seconde commence.
         self.assertEqual((vus['deux']['premiere'], vus['deux']['seconde']), (True, False))
         self.assertIn('Retrait de Zoé', vus['deux']['bande']['texte'])
+        # Session finie : plus rien ne peut partir, et le mot « session » n'est pas montré.
         self.assertFalse(vus['session']['part'])
         self.assertNotIn('session', vus['session']['bande']['texte'])
+        # « Terminer » : l'action part d'abord ; la session n'est pas fermée sous elle.
+        self.assertEqual(vus['terminer'], {'envoyes': ['POST agir'], 'session': None})
         self.assertFalse(vus['echap']['part'])
         # « Occupée » ne reste pas affiché une fois le travail fini.
         self.assertEqual(vus['occupee'], {'avant': True, 'apres': False, 'autre': True})

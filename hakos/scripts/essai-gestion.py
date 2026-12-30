@@ -168,11 +168,14 @@ class Gestion:
             return code, reponse, self.attendre()
         return code, reponse, {}
 
-    def attendre_carte(self, debut, delai=60):
+    def attendre_carte(self, debut, delai=60, action=None):
+        """La carte dont l'identifiant commence par debut ; avec action, une fois qu'elle la propose
+        (une carte mémoire se montre d'abord sans action, le temps que la HAKO lise le disque)."""
         fin = time.monotonic() + delai
         while time.monotonic() < fin:
             carte = self.carte(debut, debut=True)
-            if carte is not None:
+            if carte is not None and (action is None
+                                      or any(a.get('id') == action for a in carte.get('actions') or [])):
                 return carte
             time.sleep(2)
         return None
@@ -409,7 +412,7 @@ def essai_demenageur(bilan, gestion, applications, disques, courriel):
     avant = int(applications.photos_de(courriel) or 0)
     disques.attacher('export.img')
     for passage in (1, 2):
-        carte = gestion.attendre_carte('photos_demenager-')
+        carte = gestion.attendre_carte('photos_demenager-', action='ranger')
         if not bilan.verifier(carte is not None and 'Google Photos et d’iCloud' in carte.get('titre', ''),
                               f'export de Google et d’Apple reconnu (branchement {passage}) '
                               f'({(carte or {}).get("titre")})'):
@@ -492,7 +495,7 @@ def essai_demenageur_fichiers(bilan, gestion, applications, disques, courriel):
     disques.attacher('fichiers.img')
     try:
         for passage in (1, 2):
-            carte = gestion.attendre_carte('fichiers_demenager-')
+            carte = gestion.attendre_carte('fichiers_demenager-', action='ranger')
             if not bilan.verifier(carte is not None and 'Google Drive et OneDrive' in carte.get('titre', ''),
                                   f'fichiers de Google Drive et OneDrive reconnus (branchement {passage}) '
                                   f'({(carte or {}).get("titre")})'):
@@ -667,7 +670,7 @@ def essai_carte(bilan, gestion, applications, disques, courriel):
     avant = applications.photos_de(courriel)
     disques.attacher('carte.img')
     for passage, attendu in ((1, 'envoyees'), (2, 'deja_la')):
-        carte = gestion.attendre_carte('photos_import-')
+        carte = gestion.attendre_carte('photos_import-', action='ranger')
         if not bilan.verifier(carte is not None, f'carte mémoire vue par la HAKO (branchement {passage})'):
             return
         qui = option(carte['actions'][0], 'qui', gestion.vue().get('prenom', ''))
@@ -678,7 +681,7 @@ def essai_carte(bilan, gestion, applications, disques, courriel):
         disques.rebrancher('carte.img')
     bilan.verifier(int(applications.photos_de(courriel) or 0) == int(avant or 0) + 6,
                    'les 6 photos sont chez la personne responsable, sans doublon')
-    carte = gestion.attendre_carte('photos_export-')
+    carte = gestion.attendre_carte('photos_export-', action='copier')
     if bilan.verifier(carte is not None, 'clé souvenir proposée pour la carte branchée'):
         quoi = option(carte['actions'][0], 'quoi', gestion.vue().get('prenom', ''))
         _, _, fin = gestion.faire(carte['id'], 'copier', champs={'quoi': quoi})

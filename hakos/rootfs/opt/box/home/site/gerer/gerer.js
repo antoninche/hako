@@ -38,8 +38,9 @@
  * DELAI_ACTION) : un Wi-Fi perdu en route ne laisse pas la page attendre sans fin.
  * Une grosse action (« annulable » dans sa carte : retirer quelqu'un, effacer un disque, éteindre…)
  * part après un compte à rebours de DECOMPTE secondes, avec « Annuler » (bande #annuler) : annulée,
- * elle n'est jamais envoyée. Page cachée ou quittée pendant le compte : elle est annulée aussi (sa réponse,
- * un mot de passe nouveau par exemple, ne pourrait plus être montrée).
+ * elle n'est jamais envoyée. Seul « Annuler » (ou Échap) l'annule : la personne reste libre de changer
+ * de rubrique, de passer à une autre application ou de quitter la page. Page cachée ou quittée pendant
+ * le compte : l'action part tout de suite, en keepalive pour aller au bout même si la page se ferme.
  * Icônes : Heroicons 2.2.0 (MIT, licences/heroicons-LICENSE.txt), dessinées par le script dans la
  * page, sans fichier à charger. Vibration courte (Android seulement : Safari sur iPhone n'en a pas)
  * pour une action faite ou refusée, jamais pour une lecture.
@@ -62,7 +63,7 @@ const DELAI_LECTURE = 15_000;          // ms : GET /resume et /travail sans rép
 const DELAI_ACTION = 65_000;           // ms : nginx répond 504 à 60 s ; au-delà, la connexion est perdue
 const ATTENTE_MONTREE = 700;           // ms : « La HAKO s'en occupe… »
 const ATTENTE_LONGUE = 10_000;         // ms : « C'est plus long que d'habitude »
-const DECOMPTE = 5;                    // secondes avant qu'une grosse action parte (« Annuler »)
+const DECOMPTE = 3;                    // secondes avant qu'une grosse action parte (« Annuler »)
 const REUSSITE = 2500;                 // ms : la coche reste sur le bouton d'une action faite
 const ANNULE_MONTRE = 3500;            // ms : « Annulé : rien n'a été fait. »
 const CARTE_RAPPORT = 'boitier-rapport';   // le rapport pour notre équipe (modules/boitier.py)
@@ -109,7 +110,6 @@ const TEXTES = {
 	decompteLu: (quoi, n) => `${quoi} dans ${n}${ESPACE}secondes. Pour l’empêcher, touchez «${ESPACE}Annuler${ESPACE}».`,
 	annule: `Annulé${ESPACE}: rien n’a été fait.`,
 	annuleSession: `Annulé${ESPACE}: vous n’agissiez plus comme personne responsable. Rien n’a été fait.`,
-	annuleQuittee: `Annulé${ESPACE}: la page a été quittée avant la fin. Rien n’a été fait.`,
 	taper: (mot) => `Pour confirmer, tapez «${ESPACE}${mot}${ESPACE}».`,
 	taperFaux: (mot) => `Ce n’est pas tout à fait ça. Tapez «${ESPACE}${mot}${ESPACE}», comme écrit au-dessus.`,
 	ficheGardee: 'Cochez la case une fois la fiche imprimée, enregistrée ou recopiée.',
@@ -200,6 +200,7 @@ const page = {
 	connexion: false,          // une connexion attend sa réponse
 	occupes: new Set(),        // zones (carte, élément, choix) qui attendent une réponse
 	envois: 0,                 // demandes qui changent quelque chose, parties et pas encore répondues
+	sortie: false,             // la page se cache ou se ferme : la demande envoyée est en keepalive
 	messages: new Map(),       // zone → { texte, sorte } : réponses à garder d'un dessin à l'autre
 	ficheOuverte: false,
 	ficheUnique: false,        // la fiche ouverte ne sera plus montrée : la case la garde
@@ -368,6 +369,7 @@ async function appeler(methode, route, corps, options = {}) {
 				body: corps === undefined ? undefined : JSON.stringify(corps),
 				cache: 'no-store',
 				credentials: 'omit',
+				keepalive: page.sortie,
 				signal: controle.signal,
 			});
 		} catch {
@@ -596,9 +598,9 @@ async function terminer() {
 		demanderFicheGardee();
 		return;
 	}
-	// Une action qui attendait son compte à rebours est annulée avant tout ; une demande déjà partie
-	// n'est pas coupée en route : la session finit alors seule (10 minutes sans geste).
-	if (enAttente) enAttente.finir(false);
+	// Une action qui attendait son compte à rebours part tout de suite (seul « Annuler » l'annule). Une
+	// demande partie n'est pas coupée en route : la session finit alors seule (10 minutes sans geste).
+	if (enAttente) enAttente.finir(true);
 	if (page.envois === 0) await fermerSessionSurLaHako();
 	finirSession('terminee');
 }
@@ -766,7 +768,7 @@ function dessinerAFaire(cartes, rubriques) {
 		.filter((c) => texte(c.titre))
 		.sort((a, b) => (RANGS[b.niveau] || 0) - (RANGS[a.niveau] || 0));
 	$('a-faire').hidden = triees.length === 0;
-	// Rien à faire : une phrase calme plutôt qu'un vide (et la place de la mascotte).
+	// Rien à faire : une phrase calme et le logo plutôt qu'un vide.
 	$('tout-va-bien').hidden = triees.length > 0 || rubriques.length === 0;
 	$('a-faire-liste').replaceChildren(...triees.map((carte) => {
 		const li = element('li', 'a-faire-carte');
@@ -1195,19 +1197,30 @@ async function agir(carte, objetListe, action, champs, declencheur, confirmee = 
 	page.messages.delete(cle);
 	afficherMessages();
 	try {
-		// Une grosse action part après le compte à rebours ; annulée, rien n'est envoyé.
-		const quoi = texte(action.annulable);
-		if (quoi && !(await decompter(quoi, cleBouton))) return;
-		const attente = montrerAttente(cle);
-		const jeton = session.jeton;
-		let reponse;
-		try {
-			reponse = await appeler('POST', 'agir', {
+		// Une grosse action part après le compte à rebours ; annulée, rien n'est envoyé. L'envoi part
+		// au moment même où le compte finit (decompter appelle envoyer) : page cachée ou quittée, il est
+		// déjà en route quand la page se ferme.
+		let jeton = session.jeton;
+		let envoi = null;
+		const envoyer = () => {
+			jeton = session.jeton;
+			envoi = appeler('POST', 'agir', {
 				carte: carte.id,
 				action: action.id,
 				element: objetListe ? objetListe.id : null,
 				champs,
 			});
+		};
+		const quoi = texte(action.annulable);
+		if (quoi) {
+			if (!(await decompter(quoi, cleBouton, envoyer))) return;
+		} else {
+			envoyer();
+		}
+		const attente = montrerAttente(cle);
+		let reponse;
+		try {
+			reponse = await envoi;
 		} catch (refus) {
 			attente.arreter();
 			if (session.jeton !== jeton && !sessionFinie(refus)) return;   // session finie entre-temps
@@ -1824,14 +1837,14 @@ async function arreterTravail(confirmee = false) {
 
 // --- « Annuler » : une grosse action part après un compte à rebours ---
 
-// Montre la bande #annuler pendant DECOMPTE secondes. Rend vrai quand le compte va au bout (l'action
-// part), faux si la personne a annulé, si la session a fini, ou si la page a été cachée ou quittée :
-// la réponse (un mot de passe nouveau, par exemple) ne pourrait plus être montrée. Une autre action en
-// attente part tout de suite : une seule à la fois. Le focus va sur « Annuler » (le clavier et les
-// lecteurs d'écran l'atteignent dans les 5 s), puis revient au bouton de l'action (cleBouton).
+// Montre la bande #annuler pendant DECOMPTE secondes. Rend vrai quand l'action part : compte au bout,
+// page cachée ou quittée (envoyerAttente), autre grosse action lancée (une seule à la fois), « Terminer ».
+// Rend faux si la personne a annulé, ou si la session a fini (plus rien ne peut partir). envoyer est
+// appelé au moment même où l'action part, avant que la page ne se ferme. Le focus va sur « Annuler »
+// (le clavier et les lecteurs d'écran l'atteignent dans les 3 s), puis revient au bouton de l'action.
 let tourAnnuler = 0;              // chaque compte à rebours a son numéro : « Annulé » cache la bande du sien seulement
 
-function decompter(quoi, cleBouton = '') {
+function decompter(quoi, cleBouton = '', envoyer = null) {
 	if (enAttente) enAttente.finir(true);
 	tourAnnuler += 1;
 	const tour = tourAnnuler;
@@ -1854,6 +1867,7 @@ function decompter(quoi, cleBouton = '') {
 				}
 				if (partir) {
 					bande.hidden = true;
+					if (envoyer) envoyer();
 				} else {
 					bande.classList.add('annuler-fait');
 					texteBande.replaceChildren(icone('arrow-uturn-left'), phrase);
@@ -1886,6 +1900,20 @@ function decompter(quoi, cleBouton = '') {
 
 function annulerAttente() {
 	if (enAttente) enAttente.finir(false);
+}
+
+// Page cachée (autre application, téléphone en veille) ou quittée pendant un compte à rebours :
+// l'action part tout de suite, en keepalive, pour aller au bout même si la page se ferme ensuite.
+// Rend vrai si une action est partie.
+function envoyerAttente() {
+	if (!enAttente) return false;
+	page.sortie = true;
+	try {
+		enAttente.finir(true);
+	} finally {
+		page.sortie = false;
+	}
+	return true;
 }
 
 async function reessayerVue() {
@@ -1967,12 +1995,14 @@ function demarrer() {
 	window.addEventListener('hashchange', changerRubrique);
 	grandEcran.addEventListener('change', () => dessinerGestion());
 	// Au retour sur la page (téléphone sorti de veille, onglet rouvert) : tout est relu tout de suite.
-	// Page cachée (téléphone en veille, autre application) pendant un compte à rebours : l'action est
-	// annulée ; la personne le lit en revenant.
+	// Page cachée (téléphone en veille, autre application) pendant un compte à rebours : l'action part
+	// tout de suite ; la personne lit sa réponse en revenant.
 	document.addEventListener('visibilitychange', () => {
 		programmerChangement();
-		if (document.hidden && enAttente) enAttente.finir(false, TEXTES.annuleQuittee);
-		if (document.hidden) return;
+		if (document.hidden) {
+			envoyerAttente();
+			return;
+		}
 		lireTravail();
 		if (!session.jeton) return;
 		if (sessionPerimee()) verifierSession();
@@ -1982,11 +2012,12 @@ function demarrer() {
 	window.addEventListener('beforeunload', (evenement) => {
 		if (ficheAGarder()) evenement.preventDefault();
 	});
-	// Quitter la page annule l'action qui attendait son compte à rebours, et ferme la session : le jeton
-	// disparaît avec la page de toute façon. Sauf sous une demande partie et pas encore répondue :
-	// fermée la première, la session la couperait en route ; elle finit seule (10 minutes sans geste).
+	// Quitter la page envoie l'action qui attendait son compte à rebours (si la page cachée ne l'a pas
+	// déjà fait), et ferme la session : le jeton disparaît avec la page de toute façon. Sauf sous une
+	// demande partie et pas encore répondue, celle-là comprise : fermée la première, la session la
+	// couperait en route ; elle finit seule (10 minutes sans geste).
 	window.addEventListener('pagehide', () => {
-		if (enAttente) enAttente.finir(false, TEXTES.annuleQuittee);
+		envoyerAttente();
 		if (page.envois === 0) fermerSessionSurLaHako(true);
 	});
 	setInterval(verifierSession, VERIFICATION_SESSION);
