@@ -18,9 +18,8 @@
  * Textes : src/content/assistant.ts, clés states.elsewhere et screens.check.
  */
 import DemoNote from './DemoNote.astro';
-import Glyph from '../Glyph.astro';
 import GuideText from '../installation/GuideText.astro';
-import Icon from '../Icon.astro';
+import HeroIcon from './HeroIcon.astro';
 import ScreenNav from './ScreenNav.astro';
 import { assistant } from '../../content/assistant';
 import { viewAnchor } from '../../lib/assistant/machine.ts';
@@ -44,7 +43,7 @@ const titleId = `${anchor}-titre`;
   aria-labelledby={titleId}
   hidden
 >
-  <Icon name="laptop" class="state__icon" />
+  <HeroIcon name="computer-desktop" class="state__icon" />
   <h2 class="state__title" id={titleId} tabindex="-1">
     {screen.title}
   </h2>
@@ -86,8 +85,8 @@ const titleId = `${anchor}-titre`;
       <p class="resume-field__hint" id="reprise-aide">
         {screen.field.hint}
       </p>
-      <p class="resume-field__error" id="reprise-erreur" data-resume-error hidden>
-        <Glyph name="alert" class="resume-field__error-icon" />
+      <p class="resume-field__error apparait" id="reprise-erreur" data-resume-error hidden>
+        <HeroIcon name="exclamation-triangle" class="resume-field__error-icon" />
         <span>
           <span class="visually-hidden">{common.errors.prefix}</span>
           <span data-error-text></span>
@@ -127,13 +126,13 @@ const titleId = `${anchor}-titre`;
     )}
   </form>
 
-  <p class="resume-success" data-resume-success hidden>
-    <Glyph name="check" class="resume-success__icon" />
+  <p class="resume-success apparait" data-resume-success hidden>
+    <HeroIcon name="check-circle" class="resume-success__icon" />
     <span>{screen.success}</span>
   </p>
 
-  <div class="resume-refused" data-resume-refused hidden>
-    <Glyph name="alert" class="resume-refused__icon" />
+  <div class="resume-refused apparait" data-resume-refused hidden>
+    <HeroIcon name="exclamation-triangle" class="resume-refused__icon" />
     <div>
       {screen.refused.map((sentence) => (
         <p>
@@ -153,7 +152,7 @@ const titleId = `${anchor}-titre`;
         hidden
       >
         <span>{check.create}</span>
-        <Icon name="arrow-right" />
+        <HeroIcon name="arrow-right" />
       </button>
       <button type="button" class="btn btn--secondary" data-action="start-over" data-resume-restart>
         <span>{screen.restart}</span>

@@ -106,10 +106,14 @@ export type StepScreenId = Exclude<ScreenId, 'welcome' | 'ready'>;
 
 /** Écrans d’attente et d’erreur, hors du parcours. */
 export type StateId =
-  'preparing' | 'unreachable' | 'stopped' | 'unexpected' | 'installed' | 'elsewhere';
+  'preparing' | 'unreachable' | 'stopped' | 'unexpected' | 'address' | 'installed' | 'elsewhere';
 
-/** Ce que « Voir un autre écran » sait montrer en démonstration (SIMULATED_SCENARIOS). */
-export type ScenarioId = StateId | 'creating';
+/**
+ * Ce que « Voir un autre écran » sait montrer en démonstration
+ * (SIMULATED_SCENARIOS). Pas l’écran de la mauvaise adresse : il ne se voit
+ * que sur la HAKO.
+ */
+export type ScenarioId = Exclude<StateId, 'address'> | 'creating';
 
 /** Morceau de texte : du texte, une information manquante ou un lien. */
 export type Piece = Maybe<string> | Link;
@@ -311,8 +315,13 @@ export interface StateScreen {
   readonly text: readonly Sentence[];
   /** Que faire, dans l’ordre. */
   readonly fix: readonly Sentence[];
-  /** Bouton principal ; sans lui, l’écran montre « Mes photos » et « Mes fichiers ». */
+  /**
+   * Bouton principal (« Réessayer »), suivi de « Nous écrire ». Sans lui ni
+   * `open`, l’écran montre « Mes photos » et « Mes fichiers ».
+   */
   readonly action?: string;
+  /** À la place de « Réessayer » : un lien vers la bonne adresse, suivi de « Nous écrire ». */
+  readonly open?: Link;
 }
 
 /**
@@ -606,6 +615,8 @@ export const assistant = {
     /** Attente courte, quand la HAKO répond. */
     loading: 'Un instant…',
     retry: 'Réessayer',
+    /** Sous les écrans d’erreur, à côté de « Réessayer » : la page Contact du site. */
+    writeUs: 'Nous écrire',
     why: 'Pourquoi ?',
     problems: 'Ça ne marche pas ?',
     problemsHint: 'Choisissez ce qui vous arrive : chaque cas dit pourquoi, et que faire.',
@@ -1248,7 +1259,11 @@ export const assistant = {
       status: { waiting: 'À venir', running: 'En cours…', done: 'Terminé' },
       keep: {
         title: 'Pendant la création',
-        text: [['Laissez votre HAKO branchée, et cette page ouverte.']],
+        text: [
+          [
+            'Laissez votre HAKO branchée. Vous pouvez fermer cette page : votre HAKO continue la création sans elle, et la page rouverte vous en montre la fin.',
+          ],
+        ],
       },
       why: [
         [
@@ -1405,9 +1420,12 @@ export const assistant = {
       fix: [
         ['Laissez votre HAKO branchée.'],
         [
-          'Rechargez cette page un peu plus tard. Le guide dit combien de temps compter : ',
+          'Laissez cette page ouverte : elle passe d’elle-même à la suite dès que votre HAKO est prête. Vous pouvez aussi appuyer sur « Recharger la page ».',
+        ],
+        [
+          'Le guide dit combien de temps compter : ',
           guideStep('preparation'),
-          '.',
+          '. Toujours là après ce temps ? Appuyez sur « Nous écrire ».',
         ],
       ],
       action: 'Recharger la page',
@@ -1425,6 +1443,9 @@ export const assistant = {
         ['Vérifiez que votre HAKO est branchée.'],
         ['Puis appuyez sur « Réessayer ».'],
         ['Pour reprendre l’installation : ', toConfirm.resumeInstall, '.'],
+        [
+          'Ça ne revient pas ? Appuyez sur « Nous écrire », en nous disant sur quel écran vous étiez.',
+        ],
       ],
       action: 'Réessayer',
     },
@@ -1432,30 +1453,57 @@ export const assistant = {
     stopped: {
       title: 'La création des comptes s’est arrêtée',
       text: [
-        ['Votre HAKO n’a pas pu terminer : elle a peut-être été débranchée, ou elle a redémarré.'],
+        [
+          'Votre HAKO n’a pas pu terminer : elle a peut-être été débranchée, elle a redémarré, ou une de ses applications ne répondait pas.',
+        ],
       ],
       fix: [
         [
           'Vérifiez que votre HAKO est branchée, et que cet appareil est relié au Wi-Fi de la maison.',
         ],
-        ['Puis appuyez sur « Réessayer ».'],
+        [
+          'Puis appuyez sur « Réessayer » : votre HAKO reprend la création, sans créer deux fois le même compte.',
+        ],
         ['Ce que devient votre fiche : ', pending.afterStop, '.'],
+        ['Ça s’arrête encore ? Appuyez sur « Nous écrire ».'],
       ],
       action: 'Réessayer',
     },
     /** Réponse que la page ne sait pas lire. */
     unexpected: {
       title: 'Quelque chose s’est mal passé',
-      text: [['Votre HAKO a répondu de façon inattendue.']],
+      text: [['Votre HAKO a eu un problème en répondant à cette page. Vous n’y êtes pour rien.']],
       fix: [
         ['Appuyez sur « Réessayer ».'],
         [
-          'Si ce message revient, ',
-          contact('écrivez-nous'),
-          ', en nous disant sur quel écran vous étiez.',
+          'Si ce message revient, appuyez sur « Nous écrire », en nous disant sur quel écran vous étiez.',
         ],
       ],
       action: 'Réessayer',
+    },
+    /**
+     * Page ouverte avec une adresse que la HAKO refuse (« hako.lan », nom
+     * donné par certaines box internet) : elle ne répond qu’à son nom.
+     */
+    address: {
+      title: 'Ouvrez cette page à l’adresse de votre HAKO',
+      text: [
+        [
+          'Cette page a été ouverte avec une autre adresse que celle de votre HAKO. Pour protéger l’installation, votre HAKO ne répond qu’à la sienne : ',
+          boxAddress.host,
+          '.',
+        ],
+      ],
+      fix: [
+        ['Appuyez sur « Ouvrir ' + boxAddress.host + ' », plus bas.'],
+        [
+          'Ou tapez ',
+          boxAddress.display,
+          ' dans la barre d’adresse, en haut de l’écran, puis validez.',
+        ],
+        ['Ça ne marche pas ? Appuyez sur « Nous écrire ».'],
+      ],
+      open: { label: `Ouvrir ${boxAddress.host}`, href: boxAddress.url },
     },
     /**
      * La première installation est faite : l’écran de tous les jours, quand on
@@ -1484,7 +1532,7 @@ export const assistant = {
       title: 'Une installation est déjà en cours',
       text: [
         [
-          'Quelqu’un a déjà commencé la première installation de votre HAKO : sur un autre appareil, ou sur cette page, avant qu’elle ne se ferme. Votre HAKO ne montre les mots de passe qu’une fois : elle ne peut pas les afficher de nouveau ici.',
+          'Quelqu’un a déjà commencé la première installation de votre HAKO : sur un autre appareil, ou sur cette page, avant qu’elle ne se ferme ou que le Wi-Fi ne coupe. Votre HAKO ne montre les mots de passe qu’une fois : elle ne peut pas les afficher de nouveau ici.',
         ],
       ],
       fix: [

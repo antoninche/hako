@@ -9,7 +9,7 @@
  * défile jusqu'au titre du nouvel écran, juste en dessous.
  * Textes : src/content/assistant.ts, clé demo.banner.
  */
-import Icon from '../Icon.astro';
+import HeroIcon from './HeroIcon.astro';
 import { assistant } from '../../content/assistant';
 
 const { banner } = assistant.demo;
@@ -17,7 +17,7 @@ const { banner } = assistant.demo;
 
 <div class="banner surface-chocolat" data-demo-banner>
   <p class="banner__text">
-    <Icon name="info" class="banner__icon" />
+    <HeroIcon name="information-circle" class="banner__icon" />
     <span>{banner.text}</span>
   </p>
   <div class="banner__actions">
@@ -25,7 +25,7 @@ const { banner } = assistant.demo;
       {banner.restart}
     </button>
     <a class="banner__action banner__guide" href={banner.guide.href}>
-      <Icon name="arrow-left" />
+      <HeroIcon name="arrow-left" />
       <span>{banner.guide.label}</span>
     </a>
   </div>

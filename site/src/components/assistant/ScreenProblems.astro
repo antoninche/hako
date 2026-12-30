@@ -9,8 +9,8 @@
  * Textes : src/content/assistant.ts.
  */
 import FaqItem from '../faq/FaqItem.astro';
-import Icon from '../Icon.astro';
 import GuideText from '../installation/GuideText.astro';
+import HeroIcon from './HeroIcon.astro';
 import { assistant, type Problem } from '../../content/assistant';
 import { viewAnchor, type ViewId } from '../../lib/assistant/machine.ts';
 
@@ -28,7 +28,7 @@ const titleId = `${anchor}-problemes`;
 <div class="problems" role="group" aria-labelledby={titleId}>
   <div class="problems__head">
     <h3 class="problems__title" id={titleId}>
-      <Icon name="question" class="problems__icon" />
+      <HeroIcon name="question-mark-circle" class="problems__icon" />
       <span>{common.problems}</span>
     </h3>
     <p class="problems__hint">{common.problemsHint}</p>

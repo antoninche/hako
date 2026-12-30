@@ -5,8 +5,8 @@
  * avec le symbole « info »).
  * Textes : src/content/assistant.ts (clé why de chaque écran).
  */
-import Icon from '../Icon.astro';
 import GuideText from '../installation/GuideText.astro';
+import HeroIcon from './HeroIcon.astro';
 import { assistant, type Sentence } from '../../content/assistant';
 
 interface Props {
@@ -18,7 +18,7 @@ const { why } = Astro.props;
 
 <div class="why">
   <h3 class="why__title">
-    <Icon name="info" class="why__icon" />
+    <HeroIcon name="information-circle" class="why__icon" />
     <span>{assistant.common.why}</span>
   </h3>
   {why.map((sentence) => (

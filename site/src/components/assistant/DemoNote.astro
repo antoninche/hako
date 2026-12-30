@@ -8,8 +8,8 @@
  * jamais.
  * Textes : src/content/assistant.ts, clé demo.
  */
-import Glyph from '../Glyph.astro';
 import GuideText from '../installation/GuideText.astro';
+import HeroIcon from './HeroIcon.astro';
 import type { Sentence } from '../../content/assistant';
 
 interface Props {
@@ -22,7 +22,7 @@ const { text, parts } = Astro.props;
 ---
 
 <div class="demo-note">
-  <Glyph name="info" class="demo-note__icon" />
+  <HeroIcon name="information-circle" class="demo-note__icon" />
   <div class="demo-note__body">
     <p class="demo-note__text">{parts ? <GuideText parts={parts} /> : text}</p>
     <slot />

@@ -12,7 +12,7 @@
  * Textes : src/content/assistant.ts, clé screens.ready.apps.
  */
 import Fact from '../Fact.astro';
-import Icon from '../Icon.astro';
+import HeroIcon from './HeroIcon.astro';
 import { assistant, type AppButton } from '../../content/assistant';
 import { isTodo } from '../../lib/todo';
 
@@ -32,12 +32,12 @@ const apps: readonly AppButton[] = assistant.screens.ready.apps;
       {demo ? (
         <span class="btn btn--primary app__open app__open--demo">
           <span>{app.label}</span>
-          <Icon name="arrow-right" />
+          <HeroIcon name="arrow-right" />
         </span>
       ) : !isTodo(app.address) ? (
         <a class="btn btn--primary app__open" href={app.address}>
           <span>{app.label}</span>
-          <Icon name="arrow-right" />
+          <HeroIcon name="arrow-right" />
         </a>
       ) : (
         <p class="app__address" translate="no">

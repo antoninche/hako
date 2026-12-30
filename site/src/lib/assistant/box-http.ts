@@ -11,7 +11,8 @@
  *   POST register {firstNames}    → 201 {accounts, token}
  *   POST check    {typed}         → 200 {result, token?}
  *   POST accounts {}              → 202 {progress}, puis GET status chaque seconde
- * Erreurs : {error: code}, avec 400 invalid_names, 401 no_session, 409 busy
+ * Erreurs : {error: code}, avec 400 invalid_names, 401 no_session, 403
+ * forbidden (page ouverte avec un nom que la HAKO ne reconnaît pas), 409 busy
  * ou wrong_phase, 423 too_many_wrong (check), 503 preparing.
  * Le détail du contrat, pour HakOS : docs/page-box.md.
  *
@@ -38,6 +39,7 @@
  * - pas de réponse, délai dépassé, 502, 503 sans code ou 504 : unreachable
  *   (pendant la création : interrupted) ;
  * - 409 busy : busy ;
+ * - 403 forbidden : address (« Ouvrez la page à l'adresse hako.local ») ;
  * - 401, 409 wrong_phase, 503 preparing : changed (la page redemande l'état) ;
  *   pour status lui-même, 503 preparing se lit « phase preparing » ;
  * - 423 too_many_wrong, pour check : le résultat « blocked » ;
@@ -166,6 +168,8 @@ function refusal(reply: Reply): BoxAccessError {
   switch (reply.status) {
     case 401:
       return fail('changed');
+    case 403:
+      return fail(code === 'forbidden' ? 'address' : 'unexpected');
     case 409:
       if (code === 'busy') return fail('busy');
       return fail(code === 'wrong_phase' ? 'changed' : 'unexpected');

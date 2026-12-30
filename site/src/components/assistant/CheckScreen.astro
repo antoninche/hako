@@ -13,10 +13,9 @@
  * Textes : src/content/assistant.ts, clé screens.check (et demo.check).
  */
 import DemoNote from './DemoNote.astro';
-import Glyph from '../Glyph.astro';
 import GuideNote from '../installation/GuideNote.astro';
 import GuideText from '../installation/GuideText.astro';
-import Icon from '../Icon.astro';
+import HeroIcon from './HeroIcon.astro';
 import Screen from './Screen.astro';
 import ScreenNav from './ScreenNav.astro';
 import ScreenWhy from './ScreenWhy.astro';
@@ -40,7 +39,7 @@ const ofOwner = fillTemplate(elides(ownerName) ? common.of.vowel : common.of.con
 
 <Screen view="check" title={check.title} lead={check.lead} demo={demo} problems={check.problems}>
   <p class="check-hidden" slot="lead">
-    <Icon name="info" class="check-hidden__icon" />
+    <HeroIcon name="information-circle" class="check-hidden__icon" />
     <span>
       <GuideText parts={check.hidden} />
     </span>
@@ -74,8 +73,8 @@ const ofOwner = fillTemplate(elides(ownerName) ? common.of.vowel : common.of.con
       <p class="check-field__hint" id="verification-aide">
         {check.field.hint}
       </p>
-      <p class="check-field__error" id="verification-erreur" data-check-error hidden>
-        <Glyph name="alert" class="check-field__error-icon" />
+      <p class="check-field__error apparait" id="verification-erreur" data-check-error hidden>
+        <HeroIcon name="exclamation-triangle" class="check-field__error-icon" />
         <span>
           <span class="visually-hidden">{common.errors.prefix}</span>
           <span data-error-text></span>
@@ -117,7 +116,7 @@ const ofOwner = fillTemplate(elides(ownerName) ? common.of.vowel : common.of.con
 
   <div class="check-notes">
     {check.notes.map((note) => (
-      <GuideNote note={note} />
+      <GuideNote note={note} heroIcon="information-circle" />
     ))}
     <div class="check-review" data-js-only hidden>
       <button type="button" class="check-review__button" data-action="go" data-view="passwords">
@@ -128,14 +127,14 @@ const ofOwner = fillTemplate(elides(ownerName) ? common.of.vowel : common.of.con
 
   <ScreenWhy why={check.why} />
 
-  <p class="check-success" data-check-success hidden>
-    <Glyph name="check" class="check-success__icon" />
+  <p class="check-success apparait" data-check-success hidden>
+    <HeroIcon name="check-circle" class="check-success__icon" />
     <span>{check.success}</span>
   </p>
 
   <ScreenNav>
     <button type="button" class="btn btn--secondary" data-action="go" data-view="sheet">
-      <Icon name="arrow-left" />
+      <HeroIcon name="arrow-left" />
       <span>{check.back}</span>
     </button>
     <button
@@ -146,7 +145,7 @@ const ofOwner = fillTemplate(elides(ownerName) ? common.of.vowel : common.of.con
       hidden
     >
       <span>{check.create}</span>
-      <Icon name="arrow-right" />
+      <HeroIcon name="arrow-right" />
     </button>
   </ScreenNav>
 </Screen>

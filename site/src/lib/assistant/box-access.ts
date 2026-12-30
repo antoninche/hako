@@ -110,9 +110,14 @@ export const MAX_WRONG_CHECKS = 10;
  * - unexpected : une réponse que la page ne sait pas lire ;
  * - busy : l'installation est en cours avec un autre appareil, qui a la main ;
  * - changed : la HAKO n'est plus où la page la croyait (session perdue,
- *   redémarrage, autre phase) : la page lui redemande son état.
+ *   redémarrage, autre phase) : la page lui redemande son état ;
+ * - address : la HAKO refuse de répondre à cette page, ouverte avec une
+ *   adresse qu'elle ne reconnaît pas (« hako.lan », nom donné par certaines
+ *   box internet) : elle ne répond qu'à son nom (hako.local) ou à son adresse
+ *   IP, pour qu'un autre site ne puisse pas lui parler.
  */
-export type BoxErrorCode = 'unreachable' | 'interrupted' | 'unexpected' | 'busy' | 'changed';
+export type BoxErrorCode =
+  'unreachable' | 'interrupted' | 'unexpected' | 'busy' | 'changed' | 'address';
 
 export class BoxAccessError extends Error {
   // Pas de propriété déclarée dans le constructeur : node --test ne sait pas l'effacer.

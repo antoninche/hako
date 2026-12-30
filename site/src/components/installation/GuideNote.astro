@@ -5,24 +5,35 @@
  * (src/components/legal/Callout.astro), fond sable et filet fort à gauche.
  *
  *   <GuideNote note={note} icon="info" />
+ *
+ * Sur la page de la HAKO (assistant), l'icône vient des Heroicons, comme
+ * sur le reste de la HAKO : <GuideNote note={note} heroIcon="information-circle" />.
  */
+import HeroIcon from '../assistant/HeroIcon.astro';
 import Icon, { type UiIconName } from '../Icon.astro';
 import GuideText from './GuideText.astro';
+import type { HeroiconName } from '../assistant/heroicons';
 import type { Note } from '../../content/installation';
 
 interface Props {
   note: Note;
   icon?: UiIconName;
+  /** Icône Heroicons, à la place de `icon` (page de la HAKO). */
+  heroIcon?: HeroiconName;
   /** true : l'encadré ne sert qu'à l'écran (il n'est pas imprimé). */
   screenOnly?: boolean;
 }
 
-const { note, icon = 'info', screenOnly = false } = Astro.props;
+const { note, icon = 'info', heroIcon, screenOnly = false } = Astro.props;
 ---
 
 <div class:list={['note', 'surface-sable', { 'note--screen': screenOnly }]}>
   <h3 class="note__title">
-    <Icon name={icon} class="note__icon" />
+    {heroIcon ? (
+      <HeroIcon name={heroIcon} class="note__icon" />
+    ) : (
+      <Icon name={icon} class="note__icon" />
+    )}
     <span>{note.title}</span>
   </h3>
   {note.text.map((sentence) => (

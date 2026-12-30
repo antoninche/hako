@@ -15,8 +15,8 @@
  * l'appareil demande moins d'animations.
  * Textes : src/content/assistant.ts, clé screens.accounts (et demo.accounts).
  */
-import Glyph from '../Glyph.astro';
 import GuideNote from '../installation/GuideNote.astro';
+import HeroIcon from './HeroIcon.astro';
 import Screen from './Screen.astro';
 import ScreenWhy from './ScreenWhy.astro';
 import { assistant } from '../../content/assistant';
@@ -50,7 +50,7 @@ const { accounts } = assistant.screens;
         <li class="task" data-task={task.id} data-state="waiting" data-done-text={task.done}>
           <span class="task__mark" aria-hidden="true">
             <span class="task__number">{index + 1}</span>
-            <Glyph name="check" class="task__check" />
+            <HeroIcon name="check" class="task__check" />
           </span>
           <span class="task__body">
             <span class="task__label">{task.label}</span>
@@ -61,7 +61,7 @@ const { accounts } = assistant.screens;
         </li>
       ))}
     </ol>
-    <GuideNote note={accounts.keep} />
+    <GuideNote note={accounts.keep} heroIcon="information-circle" />
   </div>
 
   <ScreenWhy why={accounts.why} />

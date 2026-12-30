@@ -39,7 +39,7 @@ import DemoScenarios from './DemoScenarios.astro';
 import ElsewhereScreen from './ElsewhereScreen.astro';
 import GuideNote from '../installation/GuideNote.astro';
 import GuideText from '../installation/GuideText.astro';
-import Icon from '../Icon.astro';
+import HeroIcon from './HeroIcon.astro';
 import Logo from '../Logo.astro';
 import PasswordsScreen from './PasswordsScreen.astro';
 import PeopleScreen from './PeopleScreen.astro';
@@ -106,14 +106,14 @@ const plainStates = STATE_IDS.filter(
 
       <noscript>
         <p class="hako-page__noscript">
-          <Icon name="info" class="hako-page__noscript-icon" />
+          <HeroIcon name="information-circle" class="hako-page__noscript-icon" />
           <span>
             <GuideText parts={demo ? page.noscript : common.noscript} />
           </span>
         </p>
       </noscript>
       <p class="hako-page__noscript hako-page__stuck">
-        <Icon name="info" class="hako-page__noscript-icon" />
+        <HeroIcon name="information-circle" class="hako-page__noscript-icon" />
         <span>
           <GuideText parts={common.stuck} />
         </span>
@@ -134,7 +134,7 @@ const plainStates = STATE_IDS.filter(
       </div>
 
       <div class="hako-page__help">
-        <GuideNote note={common.help} icon="question" />
+        <GuideNote note={common.help} heroIcon="question-mark-circle" />
       </div>
 
       <p class="hako-page__footer">{demo ? assistant.demo.footer : common.footer}</p>
@@ -278,6 +278,71 @@ const plainStates = STATE_IDS.filter(
     border-block-start: var(--rule-width) solid var(--line);
     font-size: var(--step--1);
     color: var(--text-muted);
+  }
+
+  /* Les réactions, comme sur la page « Gérer ma HAKO » de la boîte.
+     Un bouton qui attend la HAKO (aria-busy, assistant-ui.ts) : un petit
+     cercle tourne à la place de son icône, dès le geste. */
+  .hako-page :global(.btn[aria-busy='true']) {
+    cursor: progress;
+    opacity: 0.85;
+  }
+
+  .hako-page :global(.btn[aria-busy='true']::before) {
+    flex: none;
+    inline-size: 1em;
+    block-size: 1em;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+    content: '';
+    animation: hako-tourne 0.8s linear infinite;
+  }
+
+  .hako-page :global(.btn[aria-busy='true'] > .icon) {
+    display: none;
+  }
+
+  /* Ce qui arrive (un écran, un message) apparaît en fondu, de quelques
+     pixels ; une réussite, sa coche grandit un instant. */
+  .hako-page :global(.apparait) {
+    animation: hako-apparait 0.22s var(--ease-out);
+  }
+
+  .hako-page
+    :global(:is(.task__check, .steps__check, .check-success__icon, .resume-success__icon)) {
+    animation: hako-coche 0.25s var(--ease-out);
+  }
+
+  @keyframes hako-tourne {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  @keyframes hako-apparait {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  @keyframes hako-coche {
+    from {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+  }
+
+  /* L'appareil demande moins d'animations : rien ne bouge, le cercle du
+     bouton occupé reste, immobile. */
+  @media (prefers-reduced-motion: reduce) {
+    .hako-page :global(.apparait),
+    .hako-page :global(.btn[aria-busy='true']::before),
+    .hako-page
+      :global(:is(.task__check, .steps__check, .check-success__icon, .resume-success__icon)) {
+      animation: none;
+    }
   }
 
   /* ---------- Impression : la fiche de secours, rien d'autre ----------

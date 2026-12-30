@@ -10,7 +10,7 @@
  */
 import GuideNote from '../installation/GuideNote.astro';
 import GuideText from '../installation/GuideText.astro';
-import Icon from '../Icon.astro';
+import HeroIcon from './HeroIcon.astro';
 import Printout from './Printout.astro';
 import Screen from './Screen.astro';
 import ScreenNav from './ScreenNav.astro';
@@ -53,10 +53,10 @@ const { sheet } = assistant.screens;
 
     <div class="ways__print surface-sable" data-js-only hidden>
       <button type="button" class="btn btn--primary" data-action="print">
-        <Icon name="printer" />
+        <HeroIcon name="printer" />
         <span>{sheet.print}</span>
       </button>
-      <p class="ways__printed" data-printed hidden>
+      <p class="ways__printed apparait" data-printed hidden>
         <GuideText parts={sheet.printed} />
       </p>
     </div>
@@ -70,14 +70,14 @@ const { sheet } = assistant.screens;
   </div>
 
   {sheet.notes.map((note) => (
-    <GuideNote note={note} />
+    <GuideNote note={note} heroIcon="information-circle" />
   ))}
 
   <ScreenWhy why={sheet.why} />
 
   <ScreenNav>
     <button type="button" class="btn btn--secondary" data-action="go" data-view="passwords">
-      <Icon name="arrow-left" />
+      <HeroIcon name="arrow-left" />
       <span>{sheet.back}</span>
     </button>
     <button
@@ -87,7 +87,7 @@ const { sheet } = assistant.screens;
       data-view="check"
     >
       <span>{sheet.next}</span>
-      <Icon name="arrow-right" />
+      <HeroIcon name="arrow-right" />
     </button>
   </ScreenNav>
 </Screen>

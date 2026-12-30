@@ -11,7 +11,7 @@
  *   BOX_WORK_DIR autre dossier de travail, relatif à la racine (tests).
  *
  * 1. Fichiers statiques de la page, copiés de public/ dans .tmp/box/public/ :
- *    polices (avec leurs licences), icônes de l'onglet, licence des icônes.
+ *    polices (avec leurs licences), icônes de l'onglet, licences des icônes.
  * 2. astro build avec astro.box.config.mjs (racine de travail .tmp/box/),
  *    sans surlignage des informations manquantes (PUBLIC_SHOW_TODOS=false).
  * 3. Contrôles : une seule page HTML, en français, non indexée, en mode
@@ -33,6 +33,7 @@ const PUBLIC_FILES = [
   'favicon.ico',
   'favicon.svg',
   'licences/bootstrap-icons-LICENSE.txt',
+  'licences/heroicons-LICENSE.txt',
 ];
 
 /** Repère de l'accès réel à la HAKO dans le JavaScript construit (API_BASE, box-http.ts). */

@@ -16,10 +16,9 @@
  * règles des prénoms : src/lib/assistant/household.ts.
  */
 import DemoNote from './DemoNote.astro';
-import Glyph from '../Glyph.astro';
 import GuideNote from '../installation/GuideNote.astro';
 import GuideText from '../installation/GuideText.astro';
-import Icon from '../Icon.astro';
+import HeroIcon from './HeroIcon.astro';
 import Screen from './Screen.astro';
 import ScreenNav from './ScreenNav.astro';
 import ScreenWhy from './ScreenWhy.astro';
@@ -48,7 +47,7 @@ const exampleLogins = assignLogins(EXAMPLE_FIRST_NAMES, LOGIN_DOMAIN);
   problems={people.problems}
 >
   <div data-people-renew hidden>
-    <GuideNote note={people.renew} />
+    <GuideNote note={people.renew} heroIcon="information-circle" />
   </div>
 
   <form
@@ -66,7 +65,7 @@ const exampleLogins = assignLogins(EXAMPLE_FIRST_NAMES, LOGIN_DOMAIN);
     data-msg-characters={people.errors.characters}
   >
     <div
-      class="error-summary"
+      class="error-summary apparait"
       role="group"
       tabindex="-1"
       aria-labelledby="personnes-erreurs-titre"
@@ -77,7 +76,7 @@ const exampleLogins = assignLogins(EXAMPLE_FIRST_NAMES, LOGIN_DOMAIN);
       hidden
     >
       <h3 class="error-summary__title" id="personnes-erreurs-titre">
-        <Glyph name="alert" class="error-summary__icon" />
+        <HeroIcon name="exclamation-triangle" class="error-summary__icon" />
         <span data-error-summary-title></span>
       </h3>
       <ul class="error-summary__list" id="personnes-erreurs-liste" data-error-summary-list></ul>
@@ -107,8 +106,8 @@ const exampleLogins = assignLogins(EXAMPLE_FIRST_NAMES, LOGIN_DOMAIN);
       <p class="people-form__limit" id="personnes-limite">
         {people.limit}
       </p>
-      <p class="people-form__full" data-people-full hidden>
-        <Icon name="info" class="people-form__full-icon" />
+      <p class="people-form__full apparait" data-people-full hidden>
+        <HeroIcon name="information-circle" class="people-form__full-icon" />
         <span>{people.errors.full}</span>
       </p>
     </div>
@@ -155,13 +154,13 @@ const exampleLogins = assignLogins(EXAMPLE_FIRST_NAMES, LOGIN_DOMAIN);
     </div>
   </noscript>
 
-  <GuideNote note={people.ownerNote} />
+  <GuideNote note={people.ownerNote} heroIcon="information-circle" />
 
   <ScreenWhy why={people.why} />
 
   <ScreenNav>
     <button type="button" class="btn btn--secondary" data-action="go" data-view="welcome">
-      <Icon name="arrow-left" />
+      <HeroIcon name="arrow-left" />
       <span>{people.back}</span>
     </button>
     <button
@@ -171,7 +170,7 @@ const exampleLogins = assignLogins(EXAMPLE_FIRST_NAMES, LOGIN_DOMAIN);
       data-busy-text={common.loading}
     >
       <span data-label>{people.next}</span>
-      <Icon name="arrow-right" />
+      <HeroIcon name="arrow-right" />
     </button>
   </ScreenNav>
 </Screen>
@@ -184,8 +183,8 @@ const exampleLogins = assignLogins(EXAMPLE_FIRST_NAMES, LOGIN_DOMAIN);
     <p class="person__hint" data-person-hint hidden>
       {people.owner.hint}
     </p>
-    <p class="person__error" data-person-error hidden>
-      <Glyph name="alert" class="person__error-icon" />
+    <p class="person__error apparait" data-person-error hidden>
+      <HeroIcon name="exclamation-triangle" class="person__error-icon" />
       <span>
         <span class="visually-hidden">{common.errors.prefix}</span>
         <span data-error-text></span>

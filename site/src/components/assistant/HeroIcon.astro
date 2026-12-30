@@ -1,0 +1,42 @@
+---
+/**
+ * Une icône de la page de la HAKO (Heroicons 2.2.0 en contour, heroicons.ts),
+ * en SVG dans la page, couleur du texte (currentColor). Même taille et même
+ * comportement que les icônes du site (classe .icon de global.css : 1,25 em,
+ * couleur du système en contraste élevé).
+ *
+ * Décorative par défaut (ignorée par les lecteurs d'écran) : le texte voisin
+ * porte le sens. Si l'icône est seule, passez `label`.
+ *
+ *   <HeroIcon name="arrow-right" />
+ */
+import { heroicons, type HeroiconName } from './heroicons';
+
+interface Props {
+  name: HeroiconName;
+  /** Nom lu par les lecteurs d'écran, seulement si l'icône est seule. */
+  label?: string;
+  class?: string;
+}
+
+const { name, label, class: className } = Astro.props;
+const a11y = label
+  ? { role: 'img' as const, 'aria-label': label }
+  : { 'aria-hidden': 'true' as const };
+---
+
+<svg
+  class:list={['icon', `icon--${name}`, className]}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.5"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  focusable="false"
+  {...a11y}
+>
+  {heroicons[name].map((d) => (
+    <path d={d} />
+  ))}
+</svg>

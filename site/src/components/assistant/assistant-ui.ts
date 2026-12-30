@@ -21,7 +21,7 @@
  *   prêt ») restent dans le même onglet. Sur la HAKO, data-site-url leur
  *   donne l'adresse complète du site, et warnBeforeLeaving fait demander
  *   confirmation au navigateur avant de quitter, tant que des mots de passe
- *   sont affichés.
+ *   sont affichés et que la fiche n'est pas vérifiée.
  * - Les prénoms : une ligne par personne (gabarit <template>), ajout et
  *   retrait avec le bon focus, identifiant de chaque personne sous son
  *   prénom (et pourquoi il a reçu un chiffre), erreurs reliées à chaque champ
@@ -106,8 +106,9 @@ export interface AssistantController {
 export interface AssistantOptions {
   /**
    * Sur la vraie HAKO : le navigateur demande confirmation avant de quitter
-   * la page tant que des mots de passe sont affichés ou que les comptes se
-   * créent. Jamais en démonstration.
+   * la page tant que des mots de passe sont affichés et que la fiche n'est
+   * pas vérifiée. Pas pendant la création, qui continue sans la page. Jamais
+   * en démonstration.
    */
   readonly warnBeforeLeaving?: boolean;
 }
@@ -167,6 +168,9 @@ const PEOPLE_MESSAGES: Readonly<Record<PeopleErrorCode, string>> = {
 
 /** Espacement des annonces, pour que les lecteurs d'écran les lisent toutes. */
 const ANNOUNCE_SPACING_MS = 1000;
+
+/** HAKO qui se prépare : la page lui redemande où elle en est, à ce rythme. */
+const PREPARING_RECHECK_MS = 10_000;
 
 /** Rang d'une entrée de l'historique ajoutée par la page, ou null (entrée d'ailleurs). */
 function rankOf(historyState: unknown): number | null {
@@ -307,11 +311,16 @@ export function initAssistant(
 
   // ------------------------------------------------------------- écrans
 
-  function showView(view: ViewId): void {
+  /**
+   * Un seul écran affiché. Celui qui arrive apparaît en fondu (classe
+   * apparait, Assistant.astro), sauf le premier, à l'ouverture de la page.
+   */
+  function showView(view: ViewId, fade = true): void {
     for (const [id, section] of screens) {
       const active = id === view;
       section.hidden = !active;
       section.toggleAttribute('data-active', active);
+      section.classList.toggle('apparait', active && fade);
     }
   }
 
@@ -364,14 +373,20 @@ export function initAssistant(
       (!isScreen(current.view) && current.resume === 'elsewhere');
   }
 
-  /** Bouton qui attend la HAKO : libellé « Un instant… », et aria-disabled. */
+  /**
+   * Bouton qui attend la HAKO, dès le geste : libellé « Un instant… », un
+   * petit cercle qui tourne à la place de son icône (aria-busy,
+   * Assistant.astro), et aria-disabled.
+   */
   function setBusy(button: HTMLButtonElement, busy: boolean): void {
     const label = button.querySelector<HTMLElement>('[data-label]');
     if (!label) return;
     button.dataset['idleText'] ??= label.textContent ?? '';
     label.textContent = (busy ? button.dataset['busyText'] : button.dataset['idleText']) ?? '';
-    if (busy) button.setAttribute('aria-disabled', 'true');
-    else button.removeAttribute('aria-disabled');
+    for (const name of ['aria-disabled', 'aria-busy']) {
+      if (busy) button.setAttribute(name, 'true');
+      else button.removeAttribute(name);
+    }
   }
 
   function renderBusy(current: AssistantState): void {
@@ -1026,12 +1041,14 @@ export function initAssistant(
     }
   }
 
-  // Sur la HAKO : confirmation avant de quitter, tant que des mots de passe sont affichés.
+  // Sur la HAKO : confirmation avant de quitter, seulement quand partir ferait
+  // perdre quelque chose : des mots de passe affichés, fiche pas encore
+  // vérifiée. Ensuite, on part librement : la fiche est bonne, et la création
+  // continue sans la page (la page rouverte en montre la fin). Quitter
+  // n'annule jamais rien.
   if (options.warnBeforeLeaving) {
     window.addEventListener('beforeunload', (event) => {
-      if ((state.accounts !== null && !state.created) || state.busy === 'create') {
-        event.preventDefault();
-      }
+      if (state.accounts !== null && !state.checked && !state.created) event.preventDefault();
     });
   }
 
@@ -1049,6 +1066,16 @@ export function initAssistant(
     pageTitle = null;
   });
 
+  // Sur la HAKO, pendant qu'elle se prépare : la page passe d'elle-même à la
+  // suite dès qu'elle est prête (comme « Recharger la page », sans le geste).
+  if (access.mode === 'box') {
+    window.setInterval(() => {
+      if (state.view === 'preparing' && state.busy === null && !document.hidden) {
+        dispatch({ type: 'retry' });
+      }
+    }, PREPARING_RECHECK_MS);
+  }
+
   // Retour sur la page depuis le cache du navigateur : rien ne doit survivre.
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) restart();
@@ -1061,7 +1088,7 @@ export function initAssistant(
   }
   forgetSecrets();
   resetPeople();
-  showView('welcome');
+  showView('welcome', false);
   renderIndicator(state);
   // « Commencer » attend que la HAKO ait dit où elle en est.
   renderBusy(state);

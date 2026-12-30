@@ -20,10 +20,12 @@
  *
  * Hors du parcours, les écrans d'attente et d'erreur : preparing (la HAKO se
  * prépare encore), installed (déjà installée), unreachable (elle ne répond
- * plus), unexpected (réponse inattendue), stopped (la création des comptes
- * s'est arrêtée), elsewhere (une installation est déjà en cours). «
- * Réessayer » rejoue ce qui a échoué, puis revient à l'écran du parcours où
- * l'on était (`resume`).
+ * plus), unexpected (réponse inattendue), address (page ouverte avec une
+ * adresse que la HAKO refuse), stopped (la création des comptes s'est
+ * arrêtée), elsewhere (une installation est déjà en cours). « Réessayer »
+ * rejoue ce qui a échoué, puis revient à l'écran du parcours où l'on était
+ * (`resume`). L'écran address n'a pas de « Réessayer » (la HAKO refuserait de
+ * nouveau) : il mène à la bonne adresse.
  *
  * L'état de la HAKO décide (événement status) :
  * - registered, sans la main (busy) : page rouverte ou deuxième appareil,
@@ -75,12 +77,13 @@ export const SCREEN_IDS: readonly ScreenId[] = [
 
 /** Écrans d'attente et d'erreur, hors du parcours. */
 export type StateId =
-  'preparing' | 'unreachable' | 'stopped' | 'unexpected' | 'installed' | 'elsewhere';
+  'preparing' | 'unreachable' | 'stopped' | 'unexpected' | 'address' | 'installed' | 'elsewhere';
 export const STATE_IDS: readonly StateId[] = [
   'preparing',
   'unreachable',
   'stopped',
   'unexpected',
+  'address',
   'installed',
   'elsewhere',
 ];
@@ -112,6 +115,7 @@ export const VIEW_SLUGS: Readonly<Record<ViewId, string>> = {
   unreachable: 'injoignable',
   stopped: 'creation-arretee',
   unexpected: 'erreur',
+  address: 'adresse',
   installed: 'deja-installee',
   elsewhere: 'installation-en-cours',
 };
@@ -209,7 +213,7 @@ export type AssistantEvent =
   | { readonly type: 'status'; readonly status: BoxStatus }
   /** Une demande à la HAKO a échoué. */
   | { readonly type: 'failed'; readonly code: BoxErrorCode }
-  /** « Réessayer », « Recharger la page ». */
+  /** « Réessayer ». */
   | { readonly type: 'retry' }
   /** Demander de nouveau son état à la HAKO (démonstration : écran provoqué). */
   | { readonly type: 'recheck' }
@@ -533,7 +537,7 @@ export function transition(state: AssistantState, event: AssistantEvent): Transi
       return unchanged({
         ...settled,
         resume: resumeOf(state),
-        view: event.code === 'unreachable' ? 'unreachable' : 'unexpected',
+        view: event.code === 'unreachable' || event.code === 'address' ? event.code : 'unexpected',
       });
     }
 
@@ -542,11 +546,13 @@ export function transition(state: AssistantState, event: AssistantEvent): Transi
         isScreen(state.view) ||
         state.busy !== null ||
         state.view === 'installed' ||
-        state.view === 'elsewhere'
+        state.view === 'elsewhere' ||
+        state.view === 'address'
       ) {
         return unchanged(state);
       }
-      // « Recharger la page » : la HAKO dit de nouveau où elle en est.
+      // HAKO qui se prépare : elle dit de nouveau où elle en est (bouton
+      // « Réessayer », ou de lui-même sur la HAKO : assistant-ui.ts).
       if (state.view === 'preparing') return ask(state, { type: 'read-status' });
       // Création arrêtée : la HAKO dit d'abord où elle en est (création
       // toujours en cours, finie, à reprendre, ou mots de passe oubliés).

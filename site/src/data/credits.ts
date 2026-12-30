@@ -4,7 +4,7 @@
  *
  * Sources, versions et vérifications : docs/licences.md, docs/fonts.md et
  * docs/icons.md. Les textes des licences des polices, de Bootstrap Icons,
- * de three.js et de meshoptimizer sont servis par le site lui-même
+ * de Heroicons, de three.js et de meshoptimizer sont servis par le site lui-même
  * (public/fonts/ et public/licences/).
  * On écrit des espaces ordinaires : les espaces insécables et l'apostrophe
  * courbe sont ajoutées à l'affichage (src/lib/typography.ts).
@@ -62,6 +62,11 @@ export const credits: readonly Credit[] = withFrenchTypography([
     author: 'Bootstrap Icons, © 2019-2024 The Bootstrap Authors',
     license: { name: 'MIT', href: '/licences/bootstrap-icons-LICENSE.txt' },
     changes: 'agrandie, couleur changée',
+  },
+  {
+    work: 'Icônes Heroicons (première installation de la HAKO)',
+    author: 'Tailwind Labs',
+    license: { name: 'MIT', href: '/licences/heroicons-LICENSE.txt' },
   },
   {
     work: 'Bibliothèque three.js (scène 3D de l’accueil)',
