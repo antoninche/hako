@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { csvCell, toCsv } from '../scripts/lib/csv.mjs';
-import { EXPORT_COLUMNS, isInsideRepository } from '../scripts/export.mjs';
+import { EXPORT_COLUMNS, isInsideRepository, isInsideSyncedFolder } from '../scripts/export.mjs';
 
 describe('export CSV', () => {
   test('BOM, séparateur « ; », fins de ligne CRLF', () => {
@@ -41,5 +42,29 @@ describe('export CSV', () => {
     assert.equal(isInsideRepository(repository), true);
     assert.equal(isInsideRepository(path.join(repository, 'service', 'export')), true);
     assert.equal(isInsideRepository(path.join(os.homedir(), 'Desktop', 'liste')), false);
+  });
+
+  test('refuse un dossier synchronisé, même atteint par un lien', () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), 'export-'));
+    try {
+      mkdirSync(path.join(home, 'Library', 'CloudStorage', 'OneDrive-Ecole', 'Bureau'), {
+        recursive: true,
+      });
+      mkdirSync(path.join(home, 'hako-listes'));
+      // Comme sur un Mac où le Bureau est sauvegardé par OneDrive.
+      symlinkSync(
+        path.join(home, 'Library', 'CloudStorage', 'OneDrive-Ecole', 'Bureau'),
+        path.join(home, 'Desktop'),
+      );
+      const synced = (folder: string) => isInsideSyncedFolder(path.join(home, folder), home);
+      assert.equal(synced('Desktop/HAKO/liste'), true);
+      assert.equal(synced('Library/Mobile Documents/com~apple~CloudDocs/liste'), true);
+      assert.equal(synced('OneDrive - Ecole/liste'), true);
+      assert.equal(synced('Dropbox/liste'), true);
+      assert.equal(synced('hako-listes'), false);
+      assert.equal(synced('hako-listes/2027'), false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

@@ -72,5 +72,13 @@
   },
   "allowScripts": {
     "fsevents": false
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "minimatch": "^11.0.31",
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.1.0"
+    }
   }
 }

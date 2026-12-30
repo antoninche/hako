@@ -58,6 +58,16 @@ export default defineConfig({
         access: 'public',
         default: true,
       }),
+      // Qui sert cette version du site : les mentions légales et la page
+      // de confidentialité nomment cet hébergeur (composant <SiHebergeur>).
+      // cloudflare : le Worker (site et liste d'attente) ; github : l'aperçu
+      // sur GitHub Pages.
+      PUBLIC_HEBERGEUR: envField.enum({
+        context: 'client',
+        access: 'public',
+        values: ['cloudflare', 'github'],
+        default: 'cloudflare',
+      }),
     },
   },
   vite: {

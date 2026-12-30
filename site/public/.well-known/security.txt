@@ -1,0 +1,7 @@
+# Signaler une faille du site HAKO ou de HakOS, le système de la box (RFC 9116).
+# Marche à suivre complète : la politique de sécurité ci-dessous.
+Contact: https://github.com/antoninche/hako/security/advisories/new
+Contact: mailto:antonin.chenavaz@etu.univ-amu.fr
+Policy: https://github.com/antoninche/hako/blob/main/SECURITY.md
+Preferred-Languages: fr, en
+Expires: 2027-06-30T22:00:00.000Z

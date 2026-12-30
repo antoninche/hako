@@ -1,0 +1,25 @@
+---
+/**
+ * Texte propre à un hébergeur. Le même site part chez deux hébergeurs :
+ * Cloudflare (le Worker, avec la liste d'attente) et GitHub Pages (l'aperçu,
+ * sans formulaire). Les mentions légales doivent nommer celui qui sert
+ * vraiment la page. La variable PUBLIC_HEBERGEUR, donnée à la construction,
+ * dit lequel (cloudflare par défaut ; github dans .github/workflows/apercu.yml).
+ *
+ *   <SiHebergeur est="github">
+ *
+ *   Ce site est hébergé par GitHub, Inc.…
+ *
+ *   </SiHebergeur>
+ */
+import { PUBLIC_HEBERGEUR } from 'astro:env/client';
+
+interface Props {
+  /** L'hébergeur pour lequel ce texte est montré. */
+  est: 'cloudflare' | 'github';
+}
+
+const { est } = Astro.props;
+---
+
+{est === PUBLIC_HEBERGEUR && <slot />}
