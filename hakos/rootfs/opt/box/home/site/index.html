@@ -8,6 +8,7 @@
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 		<link rel="stylesheet" href="/style.css">
 		<script src="/accueil.js" defer></script>
+		<script src="/maj.js" defer></script>
 	</head>
 	<body>
 		<div class="wrap">
@@ -73,11 +74,62 @@
 					<p class="muted">Copie de secours, personnes de la maison, photos, réglages.</p>
 				</div>
 
-				<section class="block" aria-labelledby="maj">
+				<section class="block update" aria-labelledby="maj" id="maj-bloc">
 					<h2 id="maj">Mises à jour</h2>
-					<div class="status"><span class="dot attente"></span>Bientôt.</div>
-					<p class="muted">Bientôt, la HAKO vous dira quand une nouvelle version existe, et vous choisirez quand l’installer. En attendant, seuls les correctifs de sécurité du système s’installent d’eux-mêmes&nbsp;; les photos et les fichiers gardent leur version.</p>
+					<div id="maj-lecture"><div class="status"><span class="dot attente"></span>Lecture…</div></div>
+
+					<div id="maj-prete" hidden>
+						<div class="status"><span class="dot warn"></span>Une mise à jour est prête.</div>
+						<h3 id="maj-prete-titre"></h3>
+						<p id="maj-prete-notes"></p>
+						<p class="muted" id="maj-prete-detail"></p>
+						<p class="note" id="maj-message" hidden></p>
+						<div class="row"><button type="button" class="btn primary" id="maj-installer">Installer maintenant</button><button type="button" class="btn ghost" id="maj-plus-tard">Plus tard</button></div>
+					</div>
+
+					<div id="maj-en-cours" hidden>
+						<div class="status"><span class="dot warn"></span><span id="maj-en-cours-titre">Installation en cours.</span></div>
+						<p class="muted">Ne débranchez pas la HAKO. Vous pouvez fermer cette page&nbsp;: l’installation continue.</p>
+						<ol class="steps" id="maj-etapes">
+							<li>Téléchargement et vérification de la signature</li>
+							<li>Copie de sécurité des réglages et des bases</li>
+							<li>Installation</li>
+							<li>Contrôles</li>
+						</ol>
+					</div>
+
+					<div id="maj-a-jour" hidden>
+						<div class="status"><span class="dot"></span>Votre HAKO est à jour.</div>
+						<p class="muted" id="maj-a-jour-detail"></p>
+					</div>
+
+					<div id="maj-revenue" hidden>
+						<div class="status"><span class="dot bad"></span><span id="maj-revenue-titre">La mise à jour n’a pas pu aller au bout.</span></div>
+						<p id="maj-revenue-texte"></p>
+						<div class="row"><button type="button" class="btn primary" id="maj-reessayer">Réessayer</button></div>
+					</div>
+
+					<p class="note" id="maj-recherche" hidden></p>
+
+					<div class="switch">
+						<input type="checkbox" id="maj-chaque-jour" checked aria-describedby="maj-chaque-jour-aide">
+						<div><label for="maj-chaque-jour">Chercher les mises à jour chaque jour</label>
+						<p class="muted" id="maj-chaque-jour-aide">La HAKO demande seulement s’il existe une nouvelle version. Elle n’envoie ni photo, ni fichier, ni nom. Rien ne s’installe sans vous.</p></div>
+					</div>
+					<p class="muted maj-version" id="maj-version"></p>
 				</section>
+
+				<dialog id="maj-mot">
+					<form method="dialog" id="maj-mot-formulaire">
+						<h2 id="maj-mot-titre">Installer la mise à jour</h2>
+						<p class="muted">Seule la personne responsable de la HAKO peut <span id="maj-mot-quoi">lancer une mise à jour</span>.</p>
+						<label for="maj-mot-champ">Mot de passe de la personne responsable</label>
+						<input type="password" id="maj-mot-champ" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200">
+						<p class="muted maj-mot-aide">Il est sur votre fiche de secours.</p>
+						<p class="err" id="maj-mot-erreur" aria-live="polite"></p>
+						<div class="row"><button class="btn primary" value="ok" id="maj-mot-ok">Installer</button><button class="btn ghost" value="annuler" formnovalidate>Annuler</button></div>
+					</form>
+				</dialog>
 			</main>
 
 			<p class="pour-lecteur" id="annonce" aria-live="polite"></p>

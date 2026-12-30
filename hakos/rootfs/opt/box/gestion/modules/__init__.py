@@ -72,6 +72,7 @@ import fichiers  # noqa: E402
 import fichiers_demenager  # noqa: E402
 import sante  # noqa: E402
 import boitier  # noqa: E402
+import mises_a_jour  # noqa: E402
 
 MODULES = (copie, personnes, telephones, photos_import, photos_demenager, photos_famille, photos_invites,
-           photos_cadre, photos_export, fichiers, fichiers_demenager, sante, boitier)
+           photos_cadre, photos_export, fichiers, fichiers_demenager, sante, boitier, mises_a_jour)

@@ -1,0 +1,11 @@
+# HakOS : « Chercher maintenant » dans « Gérer ma HAKO » dépose /var/lib/hakos-maj/demande-recherche.
+
+[Unit]
+Description=HakOS : recherche de mise à jour demandée
+
+[Path]
+PathExists=/var/lib/hakos-maj/demande-recherche
+Unit=hakos-maj-chercher.service
+
+[Install]
+WantedBy=paths.target

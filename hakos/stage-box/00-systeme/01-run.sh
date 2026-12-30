@@ -69,6 +69,16 @@ for parametre in cgroup_enable=memory cgroup_memory=1; do
 	fi
 done
 
+# Partage du SSD (mises à jour, P13) : Raspberry Pi OS agrandirait la partition du système à tout le
+# disque au premier démarrage (« resize » de cmdline.txt, service rpi-resize). HakOS le fait lui-même
+# (hakos-disque : système A de 16 Gio, système B réservé, données), avant Docker.
+sed -i -E '1s/(^|[[:space:]])resize([[:space:]]|$)/\1\2/; 1s/[[:space:]]+/ /g; 1s/ $//' "$CMDLINE"
+! grep -qE '(^|[[:space:]])resize([[:space:]]|$)' "$CMDLINE" || erreur "« resize » est encore dans $CMDLINE."
+dans_chroot <<-'EOF'
+	systemctl disable rpi-resize.service 2>/dev/null || true
+	systemctl mask rpi-resize.service
+EOF
+
 # avahi annonce hako.local ; rpi-connect-lite (accès à distance de Raspberry Pi) est retiré.
 # Ses dépendances devenues inutiles partent à l'export (dist-upgrade --auto-remove --purge).
 # smartd (service de smartmontools) est désactivé : « Gérer ma HAKO » lit la santé du disque

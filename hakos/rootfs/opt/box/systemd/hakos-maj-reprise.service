@@ -1,0 +1,22 @@
+# HakOS : à chaque démarrage, défait une mise à jour coupée en route (courant, plantage) avant que la
+# famille n'ouvre les photos : /opt/box/maj/maj.py reprendre remet la copie à froid, puis relance les
+# applications. Sans mise à jour en cours, il republie seulement l'état pour la page.
+
+[Unit]
+Description=HakOS : reprise d'une mise à jour coupée
+After=docker.service local-fs.target
+Requires=docker.service
+Before=hakos-gestion.service hakos-maj.path hakos-maj-chercher.path
+ConditionPathExists=/var/lib/hakos/installee
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -B -E -s /opt/box/maj/maj.py reprendre
+TimeoutStartSec=2h
+UMask=0022
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

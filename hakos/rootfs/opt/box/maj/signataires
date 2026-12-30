@@ -1,0 +1,7 @@
+# HakOS : clés publiques qui signent les versions (format allowed_signers de ssh-keygen, voir
+# ssh-keygen(1), « ALLOWED SIGNERS »). La box accepte un index signé par l'une ou l'autre.
+# Une ligne par clé FIDO2 de fondateur (Antonin, Martin), créée sur la clé elle-même :
+#   hako-versions namespaces="hakos-maj",verify-required sk-ssh-ed25519@openssh.com AAAA… nom
+# « verify-required » : la signature n'est acceptée que si le code de la clé a été tapé.
+# Seules des clés publiques vont ici. Tant qu'aucune ligne n'est écrite, la box refuse toute
+# version, et make verifier-image refuse l'image des clients (docs/mises-a-jour.md).

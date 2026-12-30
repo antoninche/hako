@@ -7,7 +7,8 @@ Aucun secret ni rien sur les personnes : ni mot de passe, ni prénom, ni identif
 fichier. Seulement des mesures :
   version          version de HakOS (HAKOS_VERSION de versions.env)
   verifie          date de la mesure (secondes depuis 1970)
-  disque           octets utilisés et total, sur le disque de la box
+  disque           octets utilisés et total, sur la partition des données (là où vont les photos :
+                   immich/library y est monté), sinon sur le disque de /opt/box
   photos           nombre de photos et de vidéos dans Immich (sa base, par docker exec)
   allumee_depuis   secondes depuis le démarrage
   temperature      °C, par vcgencmd measure_temp
@@ -146,7 +147,7 @@ def mesurer(boite):
     return {
         'version': lire_valeur(boite / 'versions.env', 'HAKOS_VERSION'),
         'verifie': int(time.time()),
-        'disque': disque(str(boite)),
+        'disque': disque(str(boite / 'immich' / 'library')) or disque(str(boite)),
         'photos': photos(),
         'allumee_depuis': allumee_depuis(),
         'temperature': lire_temperature(lancer(vcgencmd, 'measure_temp', delai=5)),

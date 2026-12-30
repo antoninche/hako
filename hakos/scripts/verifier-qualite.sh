@@ -12,7 +12,7 @@
 #      PASS, SECRET ou TOKEN, avec une valeur littérale) ;
 #   4. tests unitaires de l'assistant de première installation (tests/assistant), du socle
 #      (tests/socle : noms des applications, page d'état) et de « Gérer ma HAKO » (tests/gestion,
-#      tests/page, tests/gestion_disques, tests/gestion_moteur, tests/cadre),
+#      tests/page, tests/gestion_disques, tests/gestion_moteur, tests/cadre), des mises à jour (tests/maj),
 #      python3, et syntaxe des programmes Python de la box.
 # Une ligne « OK … » ou « ÉCHEC … » par contrôle, puis un bilan. Code de sortie 1 si un contrôle échoue.
 # Compatible avec le bash 3.2 de macOS.
@@ -190,6 +190,7 @@ essais_python page "de la page « Gérer ma HAKO » (fausse API d'essai)"
 essais_python gestion_disques "des disques USB"
 essais_python gestion_moteur "du moteur de la copie de secours"
 essais_python cadre "du cadre photo (page et nginx)"
+essais_python maj "des mises à jour (signature, copie, retour arrière)"
 # Grammaire de Python 3.13 (celui de la box, Debian trixie), même si le Mac a une version plus
 # récente ; ast ne contrôle que la grammaire, au mieux, pas les fonctions de la bibliothèque.
 syntaxe='v = min(sys.version_info[:2], (3, 13)); '
@@ -197,7 +198,8 @@ syntaxe+='[ast.parse(open(f, encoding="utf-8").read(), f, feature_version=v) for
 if python3 -B -c "import ast, sys; $syntaxe" \
 	"$RACINE/scripts/essai-assistant.py" "$RACINE"/rootfs/opt/box/assistant/*.py \
 	"$RACINE"/rootfs/opt/box/noms/*.py "$RACINE"/rootfs/opt/box/etat/*.py \
-	"$RACINE"/rootfs/opt/box/gestion/*.py "$RACINE"/rootfs/opt/box/gestion/modules/*.py 2>/dev/null; then
+	"$RACINE"/rootfs/opt/box/gestion/*.py "$RACINE"/rootfs/opt/box/gestion/modules/*.py \
+	"$RACINE"/rootfs/opt/box/maj/*.py "$RACINE"/scripts/versions.py "$RACINE"/scripts/essai-maj.py 2>/dev/null; then
 	ok "assistant : syntaxe Python des scripts de la box"
 else
 	echec "assistant : erreur de syntaxe Python (python3 -m py_compile pour le détail)"

@@ -30,10 +30,15 @@ set -euo pipefail
 
 DEPOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 UNITES=(hakos-parefeu.service hakos-premier-demarrage.service hakos-assistant.service hakos-noms.service
-	hakos-gestion.service)
+	hakos-gestion.service hakos-maj-reprise.service)
 # Minuteurs, et les services qu'ils lancent (non activés).
-MINUTEURS=(hakos-etat.timer hakos-nextcloud-cron.timer)
-LANCES=(hakos-etat.service hakos-nextcloud-cron.service)
+MINUTEURS=(hakos-etat.timer hakos-nextcloud-cron.timer hakos-maj-chercher.timer)
+LANCES=(hakos-etat.service hakos-nextcloud-cron.service hakos-maj-chercher.service hakos-maj.service)
+# Mises à jour (P13) : demandes déposées par « Gérer ma HAKO ». hakos-disque (partage du SSD) n'est
+# jamais installé dans la VM : scripts/essai-disque.sh l'essaie sur un disque en boucle.
+CHEMINS=(hakos-maj.path hakos-maj-chercher.path)
+# Index des versions servi dans la VM par scripts/essai-maj.py (clés d'essai, jamais celles des fondateurs).
+INDEX_ESSAI=http://127.0.0.1:8765/index.json
 ESSAI_OUTILS=/usr/local/lib/hakos-essai
 
 echec() {
@@ -44,7 +49,7 @@ echec() {
 defaire() {
 	local service
 	systemctl unmask hakos-assistant.service >/dev/null 2>&1 || true
-	systemctl disable --now "${UNITES[@]}" "${MINUTEURS[@]}" >/dev/null 2>&1 || true
+	systemctl disable --now "${UNITES[@]}" "${MINUTEURS[@]}" "${CHEMINS[@]}" >/dev/null 2>&1 || true
 	systemctl stop "${LANCES[@]}" >/dev/null 2>&1 || true
 	for service in nextcloud immich home; do
 		if [ -f "/opt/box/$service/docker-compose.yml" ]; then
@@ -54,13 +59,14 @@ defaire() {
 	nft delete table inet hakos 2>/dev/null || true
 	ip netns del hakos-voisin 2>/dev/null || true
 	ip link del hv0 2>/dev/null || true
-	for unite in "${UNITES[@]}" "${MINUTEURS[@]}" "${LANCES[@]}"; do
+	for unite in "${UNITES[@]}" "${MINUTEURS[@]}" "${LANCES[@]}" "${CHEMINS[@]}"; do
 		rm -f "/etc/systemd/system/$unite" "/usr/lib/systemd/system/$unite"
+		rm -rf "/etc/systemd/system/$unite.d"
 	done
 	rm -rf /etc/systemd/system/hakos-premier-demarrage.service.d /etc/systemd/system/hakos-etat.service.d \
 		/etc/systemd/system/hakos-gestion.service.d
 	rm -f /etc/tmpfiles.d/hakos.conf /etc/modules-load.d/hakos.conf
-	rm -rf /opt/box /var/lib/hakos /run/hakos-assistant /run/hakos-etat /run/hakos-gestion "$ESSAI_OUTILS"
+	rm -rf /opt/box /var/lib/hakos /var/lib/hakos-maj /run/hakos-assistant /run/hakos-etat /run/hakos-gestion "$ESSAI_OUTILS"
 	# Les disques ouverts par hakos-gestion l'étaient dans son propre espace de montage, fermé avec
 	# lui : /run/hakos-disques n'a plus que des dossiers vides.
 	rm -rf /run/hakos-disques
@@ -102,7 +108,10 @@ copier_depot() {
 		"$source/systemd/hakos-noms.service" "$source/systemd/hakos-gestion.service" \
 		"$source/systemd/hakos-etat.service" "$source/systemd/hakos-etat.timer" \
 		"$source/systemd/hakos-nextcloud-cron.service" "$source/systemd/hakos-nextcloud-cron.timer" \
-		/etc/systemd/system/
+		"$source/systemd/hakos-maj.service" "$source/systemd/hakos-maj.path" "$source/systemd/hakos-maj-reprise.service" \
+		"$source/systemd/hakos-maj-chercher.service" "$source/systemd/hakos-maj-chercher.timer" \
+		"$source/systemd/hakos-maj-chercher.path" /etc/systemd/system/
+	bash "$DEPOT/scripts/fichiers-boite.sh" "$DEPOT" >/opt/box/maj/fichiers.txt
 	install -m 0644 "$source/systemd/hakos-assistant.service" /usr/lib/systemd/system/
 	install -m 0644 "$source/systemd/hakos-tmpfiles.conf" /etc/tmpfiles.d/hakos.conf
 	install -m 0644 "$source/systemd/hakos-modules.conf" /etc/modules-load.d/hakos.conf
@@ -146,7 +155,7 @@ with lzma.open(sys.argv[1]) as e, open(sys.argv[2], "xb") as s:
 	[ -x "$R/opt/box/firstboot.sh" ] || echec "/opt/box/firstboot.sh absent de l'image."
 	cp -a "$R/opt/box" /opt/box
 	for unite in hakos-parefeu.service hakos-premier-demarrage.service hakos-noms.service hakos-gestion.service \
-		"${MINUTEURS[@]}" "${LANCES[@]}"; do
+		hakos-maj-reprise.service "${MINUTEURS[@]}" "${LANCES[@]}" "${CHEMINS[@]}"; do
 		install -m 0644 "$R/etc/systemd/system/$unite" /etc/systemd/system/
 	done
 	install -m 0644 "$R/usr/lib/systemd/system/hakos-assistant.service" /usr/lib/systemd/system/
@@ -197,9 +206,14 @@ installer() {
 	# Pilotes des disques, comme au démarrage de la box (le noyau de la VM les a dans
 	# linux-modules-extra, à installer pour essayer « Gérer ma HAKO » avec des disques).
 	systemctl restart systemd-modules-load.service || echo "Pilotes des disques : pas tous chargés (linux-modules-extra ?)." >&2
+	for unite in hakos-maj.service hakos-maj-chercher.service hakos-maj-reprise.service; do
+		install -d -m 0755 "/etc/systemd/system/$unite.d"
+		printf '[Service]\nEnvironment=HAKOS_ESSAI=1 HAKOS_MAJ_INDEX=%s\n' "$INDEX_ESSAI" \
+			>"/etc/systemd/system/$unite.d/essai.conf"
+	done
 	systemctl daemon-reload
-	systemctl enable "${UNITES[@]}" "${MINUTEURS[@]}" >/dev/null 2>&1
-	systemctl start hakos-parefeu.service hakos-assistant.service hakos-noms.service "${MINUTEURS[@]}"
+	systemctl enable "${UNITES[@]}" "${MINUTEURS[@]}" "${CHEMINS[@]}" >/dev/null 2>&1
+	systemctl start hakos-parefeu.service hakos-assistant.service hakos-noms.service "${MINUTEURS[@]}" "${CHEMINS[@]}"
 	echo "Premier démarrage (systemctl start hakos-premier-demarrage)…"
 	debut=$SECONDS
 	systemctl start hakos-premier-demarrage.service || {

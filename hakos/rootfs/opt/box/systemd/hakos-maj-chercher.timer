@@ -1,0 +1,14 @@
+# HakOS : une recherche de mise à jour par jour, à une heure tirée au hasard pour chaque box
+# (les box ne demandent pas toutes en même temps). Rattrapée au démarrage si la box était éteinte.
+
+[Unit]
+Description=HakOS : chercher une mise à jour chaque jour
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+RandomizedDelaySec=4h
+FixedRandomDelay=yes
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

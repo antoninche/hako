@@ -167,9 +167,27 @@ fi
 
 nettoyer() {
 	rm -f "$CONFIG" "$SKIP_STAGE2"
+	# pi-gen remis d'origine (table GPT, plus bas) : recuperer-pigen.sh refuse une copie modifiée.
+	git -C "$RACINE/pi-gen" checkout --quiet -- export-image/prerun.sh export-image/04-set-partuuid/00-run.sh 2>/dev/null || true
 }
 trap nettoyer EXIT
 trap 'exit 1' HUP INT TERM
+
+# Table GPT au lieu de MBR (mises à jour, P13) : le SSD du client aura 5 partitions (démarrage A,
+# système A, démarrage B, système B, données ; rootfs/opt/box/disque/disposer.sh), et un SSD de 4 To
+# dépasse les 2 Tio d'une table MBR. Deux fichiers de pi-gen changent le temps de la construction :
+# « mklabel msdos » devient « mklabel gpt », et les PARTUUID sont lus dans la table GPT.
+PIGEN_PRERUN="$RACINE/pi-gen/export-image/prerun.sh"
+PIGEN_PARTUUID="$RACINE/pi-gen/export-image/04-set-partuuid/00-run.sh"
+# shellcheck disable=SC2016 # ${IMG_FILE} est le texte cherché dans pi-gen, pas une variable d'ici.
+[ "$(grep -c '^parted --script "${IMG_FILE}" mklabel msdos$' "$PIGEN_PRERUN")" -eq 1 ] ||
+	erreur "export-image/prerun.sh de pi-gen a changé (mklabel msdos introuvable) : revoir la table GPT."
+grep -q 'IMGID=' "$PIGEN_PARTUUID" || erreur "export-image/04-set-partuuid de pi-gen a changé : revoir la table GPT."
+# shellcheck disable=SC2016 # idem : texte de pi-gen.
+sed -i.orig 's/^parted --script "${IMG_FILE}" mklabel msdos$/parted --script "${IMG_FILE}" mklabel gpt/' "$PIGEN_PRERUN"
+rm -f "$PIGEN_PRERUN.orig"
+grep -q 'mklabel gpt$' "$PIGEN_PRERUN" || erreur "table GPT : pi-gen n'a pas pu être adapté."
+install -m 0755 "$RACINE/scripts/pigen/04-set-partuuid.sh" "$PIGEN_PARTUUID"
 {
 	echo "# Généré par scripts/construire.sh ($PROFIL) : ne pas modifier, ne pas versionner, effacé en fin de construction."
 	cat "$RACINE/config/commun.conf" "$RACINE/config/$PROFIL.conf"

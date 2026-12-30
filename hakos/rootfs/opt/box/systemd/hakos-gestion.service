@@ -37,7 +37,7 @@ Environment=HOME=/run/hakos-gestion DOCKER_CONFIG=/run/hakos-gestion/docker
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/hakos /run/hakos-gestion /run/hakos-disques /opt/box/immich /opt/box/nextcloud
+ReadWritePaths=/var/lib/hakos -/var/lib/hakos-maj /run/hakos-gestion /run/hakos-disques /opt/box/immich /opt/box/nextcloud
 ProtectHome=yes
 PrivateTmp=yes
 # Les pilotes des disques (exFAT, FAT, FUSE) sont chargés au démarrage : /etc/modules-load.d/hakos.conf.

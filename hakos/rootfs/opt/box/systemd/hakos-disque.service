@@ -1,0 +1,26 @@
+# HakOS : partage du SSD au premier démarrage (/opt/box/disque/disposer.sh) : système A agrandi,
+# démarrage B et système B réservés vides, partition des données montée sur /srv/hako, avec Docker,
+# /var/lib/hakos, les photos, les fichiers et les bases dessus. Une seule fois : ensuite la marque
+# /etc/hakos/disque-dispose existe et /etc/fstab fait les montages. Avant Docker et containerd, qui
+# en dépendent (hakos-donnees.conf). Jamais dans une machine virtuelle (essais : essai-disque.sh).
+# Installé dans /etc/systemd/system par stage-box/03.
+
+[Unit]
+Description=HakOS : partage du SSD (système A, système B, données)
+DefaultDependencies=no
+After=local-fs.target systemd-remount-fs.service systemd-tmpfiles-setup.service
+Before=containerd.service docker.service hakos-parefeu.service hakos-premier-demarrage.service shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=!/etc/hakos/disque-dispose
+ConditionVirtualization=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/box/disque/disposer.sh
+TimeoutStartSec=30min
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target
