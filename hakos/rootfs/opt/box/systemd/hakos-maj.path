@@ -1,0 +1,13 @@
+# HakOS : la personne responsable a lancé une mise à jour (son mot de passe vérifié par hakos-gestion),
+# qui a déposé /var/lib/hakos-maj/demande.json. Une demande « automatique » (correctifs de sécurité
+# la nuit, coupé par défaut) passe par le même fichier.
+
+[Unit]
+Description=HakOS : mise à jour demandée
+
+[Path]
+PathExists=/var/lib/hakos-maj/demande.json
+Unit=hakos-maj.service
+
+[Install]
+WantedBy=paths.target

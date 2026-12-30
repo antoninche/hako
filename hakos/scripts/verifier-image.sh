@@ -650,10 +650,59 @@ fi
 
 ligne_commande="$(cat "$B/cmdline.txt" 2>/dev/null || true)"
 if [ "$(wc -l <"$B/cmdline.txt" 2>/dev/null)" = 1 ] && [[ " $ligne_commande " == *" cgroup_enable=memory "* ]] &&
-	[[ " $ligne_commande " == *" cgroup_memory=1 "* ]] && [[ " $ligne_commande " == *" resize "* ]]; then
-	ok "cmdline.txt : une ligne, cgroup memory activé, agrandissement au premier démarrage gardé"
+	[[ " $ligne_commande " == *" cgroup_memory=1 "* ]] && [[ " $ligne_commande " != *" resize "* ]]; then
+	ok "cmdline.txt : une ligne, cgroup memory activé, sans « resize » (hakos-disque partage le SSD)"
 else
 	echec "cmdline.txt : « $ligne_commande »"
+fi
+
+# --- Partage du SSD et mises à jour (P13) ---
+
+table="$(blkid -p -s PTTYPE -o value "$boucle" 2>/dev/null || true)"
+uuid_racine="$(blkid -p -s PART_ENTRY_UUID -o value "${boucle}p2" 2>/dev/null || true)"
+if [ "$table" = gpt ] && [ -n "$uuid_racine" ] && [[ " $ligne_commande " == *" root=PARTUUID=$uuid_racine "* ]] &&
+	grep -q "^PARTUUID=${uuid_racine}[[:space:]]" "$R/etc/fstab"; then
+	ok "table GPT ; cmdline.txt et fstab désignent la partition 2 par son PARTUUID GPT"
+else
+	echec "table « $table », PARTUUID de la partition 2 « $uuid_racine », cmdline.txt et fstab : voir scripts/pigen/"
+fi
+manquants=""
+for unite in hakos-disque.service hakos-maj-reprise.service; do
+	[ -n "$(lien "$voulus/$unite")" ] || manquants="$manquants $unite"
+done
+[ -n "$(lien "$R/etc/systemd/system/timers.target.wants/hakos-maj-chercher.timer")" ] || manquants="$manquants hakos-maj-chercher.timer"
+for unite in hakos-maj.path hakos-maj-chercher.path; do
+	[ -n "$(lien "$R/etc/systemd/system/paths.target.wants/$unite")" ] || manquants="$manquants $unite"
+done
+for service in docker containerd; do
+	[ -f "$R/etc/systemd/system/$service.service.d/hakos-donnees.conf" ] || manquants="$manquants $service.service.d/hakos-donnees.conf"
+done
+[ "$(readlink "$R/etc/systemd/system/rpi-resize.service" 2>/dev/null)" = /dev/null ] || manquants="$manquants rpi-resize-masqué"
+[ -x "$R/usr/bin/ssh-keygen" ] || manquants="$manquants ssh-keygen"
+[ -s "$boite/maj/fichiers.txt" ] || manquants="$manquants maj/fichiers.txt"
+if [ -z "$manquants" ]; then
+	ok "partage du SSD et mises à jour : hakos-disque, reprise, recherche quotidienne et demandes activés ; rpi-resize masqué"
+else
+	echec "partage du SSD et mises à jour : manque$manquants"
+fi
+absents=""
+while IFS= read -r relatif; do
+	[ -f "$boite/$relatif" ] || absents="$absents $relatif"
+done <"$boite/maj/fichiers.txt"
+if [ -z "$absents" ]; then
+	ok "maj/fichiers.txt : les $(grep -c '' "$boite/maj/fichiers.txt") fichiers venus du dépôt sont dans /opt/box"
+else
+	echec "maj/fichiers.txt : absents de /opt/box :$absents"
+fi
+cles_maj="$(grep -cvE '^[[:space:]]*(#|$)' "$boite/maj/signataires" 2>/dev/null || true)"
+cles_maj="${cles_maj:-0}"
+if [ "$cles_maj" -gt 0 ] && ! grep -vE '^[[:space:]]*(#|$)' "$boite/maj/signataires" |
+	grep -qvE '^hako-versions namespaces="hakos-maj"(,verify-required)? sk-ssh-ed25519@openssh\.com AAAA[A-Za-z0-9+/=]+ [A-Za-z0-9_.@-]+$'; then
+	ok "maj/signataires : $cles_maj clé(s) FIDO2 des fondateurs pour vérifier les versions"
+elif [ "$profil" = prod ]; then
+	echec "maj/signataires : $cles_maj clé(s) FIDO2 valable(s) : une box client ne pourrait vérifier aucune mise à jour (docs/mises-a-jour.md)"
+else
+	ok "maj/signataires : $cles_maj clé(s) (image de l'équipe : accepté ; refusé pour une image des clients)"
 fi
 
 # --- Réseau ---

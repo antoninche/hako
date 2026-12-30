@@ -1,0 +1,24 @@
+# HakOS : applique la mise à jour demandée (/opt/box/maj/maj.py appliquer) : téléchargement vérifié,
+# copie à froid, installation, contrôles, retour automatique en cas d'échec. En root : il arrête et
+# relance Docker compose, remplace les fichiers de /opt/box, installe les paquets figés.
+# Aucun durcissement qui gênerait apt ou Docker ; le service ne lit aucune entrée de la page, seulement
+# la version demandée, revérifiée contre l'index signé. Journal : journalctl -u hakos-maj (versions et
+# mots fixes, jamais de prénom ni de secret).
+
+[Unit]
+Description=HakOS : appliquer une mise à jour
+After=network-online.target docker.service hakos-maj-reprise.service
+Wants=network-online.target
+Requires=docker.service
+ConditionPathExists=/var/lib/hakos/installee
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B -E -s /opt/box/maj/maj.py appliquer
+# Téléchargements (ADSL : 15 min), copie, migrations de Nextcloud et d'Immich, contrôles (20 min).
+TimeoutStartSec=3h
+UMask=0022
+KillMode=process
+LimitCORE=0
+StandardOutput=journal
+StandardError=journal

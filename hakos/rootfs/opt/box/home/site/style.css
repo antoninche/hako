@@ -577,3 +577,163 @@ progress::-moz-progress-bar {
 		animation: none !important;
 	}
 }
+
+/* Mises à jour (maj.js), d'après la maquette validée. */
+.update h3 {
+	font: 600 1.35rem var(--display);
+	margin: .2rem 0 .3rem;
+}
+
+.steps {
+	list-style: none;
+	padding: 0;
+	margin: 1.25rem 0 0;
+}
+
+.steps li {
+	display: flex;
+	gap: .7rem;
+	align-items: center;
+	padding: .35rem 0;
+	color: var(--noyer);
+}
+
+.steps li::before {
+	content: "";
+	width: 1.1rem;
+	height: 1.1rem;
+	border-radius: 50%;
+	border: 2px solid var(--lin);
+	flex: none;
+}
+
+.steps li.run {
+	color: var(--chocolat);
+	font-weight: 700;
+}
+
+.steps li.run::before {
+	border-color: var(--caramel);
+	border-top-color: transparent;
+	animation: tourne 1s linear infinite;
+}
+
+.steps li.done {
+	color: var(--chocolat);
+}
+
+.steps li.done::before {
+	background: var(--olive);
+	border-color: var(--olive);
+}
+
+.switch {
+	display: flex;
+	align-items: flex-start;
+	gap: .9rem;
+	margin-top: 1.5rem;
+	padding-top: 1.25rem;
+	border-top: 1px solid var(--lin);
+}
+
+.switch label {
+	font-weight: 700;
+}
+
+.switch input {
+	width: 2.8rem;
+	height: 1.6rem;
+	appearance: none;
+	background: var(--lin);
+	border-radius: 99px;
+	position: relative;
+	cursor: pointer;
+	flex: none;
+	margin: .15rem 0 0;
+}
+
+.switch input::after {
+	content: "";
+	position: absolute;
+	top: .2rem;
+	left: .2rem;
+	width: 1.2rem;
+	height: 1.2rem;
+	border-radius: 50%;
+	background: var(--creme);
+	transition: left .2s;
+}
+
+.switch input:checked {
+	background: var(--olive);
+}
+
+.switch input:checked::after {
+	left: 1.4rem;
+}
+
+.switch input:focus-visible {
+	outline: 3px solid var(--caramel);
+	outline-offset: 2px;
+}
+
+.switch p {
+	margin: .2rem 0 0;
+}
+
+.maj-version {
+	margin-top: 1rem;
+}
+
+dialog {
+	border: 1px solid var(--lin);
+	border-radius: var(--r);
+	background: var(--creme);
+	color: var(--chocolat);
+	max-width: 28rem;
+	padding: 1.75rem;
+}
+
+dialog::backdrop {
+	background: rgba(65, 45, 30, .45);
+}
+
+dialog h2 {
+	font-size: 1.4rem;
+}
+
+dialog label {
+	display: block;
+	font-weight: 700;
+	margin: .8rem 0 .3rem;
+}
+
+dialog input[type=password] {
+	width: 100%;
+	min-height: 44px;
+	font: 1.1rem var(--body);
+	padding: .5rem .7rem;
+	border: 2px solid var(--noyer);
+	border-radius: var(--r);
+	background: #fff;
+	box-sizing: border-box;
+}
+
+.maj-mot-aide {
+	font-size: .9rem;
+	margin: .3rem 0 0;
+}
+
+.err {
+	color: var(--rouge);
+	font-size: .95rem;
+	min-height: 1.4em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.steps li.run::before,
+	.switch input::after {
+		animation: none;
+		transition: none;
+	}
+}

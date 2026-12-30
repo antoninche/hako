@@ -5,6 +5,7 @@
 #   scripts/test-sur-boitier.sh → /opt/box/test-sur-boitier.sh (0755)
 #   scripts/essai-assistant.py  → /opt/box/essai-assistant.py (0755), pour test-sur-boitier.sh --assistant
 #   scripts/essai-gestion.py    → /opt/box/essai-gestion.py (0755), pour test-sur-boitier.sh --gestion
+#   scripts/fichiers-boite.sh   → /opt/box/maj/fichiers.txt : liste des fichiers venus du dépôt (mises à jour)
 #   images/*.tar                → /opt/box/images/, chargées puis effacées au premier démarrage
 #   modeles/                    → /opt/box/immich/model-cache/ (dossiers 0755, fichiers 0644) :
 #                                 modèles d'Immich, vérifiés contre modeles.lock
@@ -64,6 +65,13 @@ install -o root -g root -m 0644 "$HAKOS_RACINE/versions.env" "$BOITE/versions.en
 install -o root -g root -m 0755 "$TEST" "$BOITE/test-sur-boitier.sh"
 install -o root -g root -m 0755 "$ESSAI_ASSISTANT" "$BOITE/essai-assistant.py"
 install -o root -g root -m 0755 "$ESSAI_GESTION" "$BOITE/essai-gestion.py"
+
+# Liste des fichiers venus du dépôt (mises à jour, P13) : chacun doit être là, rien d'autre n'y est.
+bash "$HAKOS_RACINE/scripts/fichiers-boite.sh" "$HAKOS_RACINE" >"$BOITE/maj/fichiers.txt"
+chmod 0644 "$BOITE/maj/fichiers.txt"
+while IFS= read -r relatif; do
+	[ -f "$BOITE/$relatif" ] || { echo "Erreur : /opt/box/$relatif de maj/fichiers.txt est absent." >&2; exit 1; }
+done <"$BOITE/maj/fichiers.txt"
 
 # SHA256SUMS : empreintes revérifiées par --verifier ci-dessus, relues par le premier démarrage
 # avant docker load (premier-demarrage.sh, charger_images).

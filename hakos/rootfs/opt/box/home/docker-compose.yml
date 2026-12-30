@@ -25,6 +25,8 @@ services:
       - /var/lib/hakos/accueil:/etc/nginx/hakos-etat:ro
       - /run/hakos-assistant:/run/hakos-assistant:ro
       - /run/hakos-etat:/run/hakos-etat:ro
+      # État public des mises à jour (hakos-maj), servi à /api/maj : ni secret ni prénom.
+      - /var/lib/hakos-maj/public:/run/hakos-maj:ro
       # Lecture seule : nginx se connecte au socket sans pouvoir rien écrire dans le dossier.
       - /run/hakos-gestion:/run/hakos-gestion:ro
       - ./site:/usr/share/nginx/html:ro

@@ -25,10 +25,13 @@ dans_chroot() { (set +u +o pipefail; on_chroot "$@"); }
 
 BOITE="$ROOTFS_DIR/opt/box"
 UNITE=hakos-premier-demarrage.service
-UNITES=(hakos-parefeu.service "$UNITE" hakos-assistant.service hakos-noms.service hakos-gestion.service)
+UNITES=(hakos-parefeu.service "$UNITE" hakos-assistant.service hakos-noms.service hakos-gestion.service
+	hakos-disque.service hakos-maj-reprise.service)
 # hakos-etat.service n'est pas activé : son minuteur le lance chaque minute. De même pour
 # hakos-nextcloud-cron.service, lancé toutes les 5 minutes par hakos-nextcloud-cron.timer.
-MINUTEURS=(hakos-etat.timer hakos-nextcloud-cron.timer)
+MINUTEURS=(hakos-etat.timer hakos-nextcloud-cron.timer hakos-maj-chercher.timer)
+# Mises à jour (P13) : déclenchées par un fichier que « Gérer ma HAKO » dépose dans /var/lib/hakos-maj.
+CHEMINS=(hakos-maj.path hakos-maj-chercher.path)
 
 # hakos-assistant.service va dans /usr/lib/systemd/system : une fois la HAKO installée,
 # « systemctl mask » le remplace par un lien vers /dev/null dans /etc/systemd/system, ce qu'il ne
@@ -38,8 +41,15 @@ for unite in "${UNITES[@]}"; do
 	[ "$unite" != hakos-assistant.service ] || dossier=/usr/lib/systemd/system
 	install -o root -g root -m 0644 "$HAKOS_RACINE/rootfs/opt/box/systemd/$unite" "$ROOTFS_DIR$dossier/$unite"
 done
-for unite in hakos-etat.service hakos-etat.timer hakos-nextcloud-cron.service hakos-nextcloud-cron.timer; do
+for unite in hakos-etat.service hakos-etat.timer hakos-nextcloud-cron.service hakos-nextcloud-cron.timer \
+	hakos-maj.service hakos-maj.path hakos-maj-chercher.service hakos-maj-chercher.timer hakos-maj-chercher.path; do
 	install -o root -g root -m 0644 "$HAKOS_RACINE/rootfs/opt/box/systemd/$unite" "$ROOTFS_DIR/etc/systemd/system/$unite"
+done
+# Docker et containerd attendent la partition des données (hakos-disque).
+for service in docker containerd; do
+	install -d -o root -g root -m 0755 "$ROOTFS_DIR/etc/systemd/system/$service.service.d"
+	install -o root -g root -m 0644 "$HAKOS_RACINE/rootfs/opt/box/systemd/hakos-donnees.conf" \
+		"$ROOTFS_DIR/etc/systemd/system/$service.service.d/hakos-donnees.conf"
 done
 install -o root -g root -m 0644 "$HAKOS_RACINE/rootfs/opt/box/systemd/hakos-tmpfiles.conf" "$ROOTFS_DIR/etc/tmpfiles.d/hakos.conf"
 install -o root -g root -m 0644 "$HAKOS_RACINE/rootfs/opt/box/systemd/hakos-modules.conf" "$ROOTFS_DIR/etc/modules-load.d/hakos.conf"
@@ -51,7 +61,7 @@ dans_chroot <<-EOF
 	getent group docker >/dev/null
 	id -u hakos-assistant >/dev/null 2>&1 || useradd --system --user-group --no-create-home \\
 		--home-dir /nonexistent --shell /usr/sbin/nologin --groups docker hakos-assistant
-	systemctl enable ${UNITES[*]} ${MINUTEURS[*]}
+	systemctl enable ${UNITES[*]} ${MINUTEURS[*]} ${CHEMINS[*]}
 EOF
 
 for unite in "${UNITES[@]}"; do
@@ -59,6 +69,14 @@ for unite in "${UNITES[@]}"; do
 done
 for unite in "${MINUTEURS[@]}"; do
 	[ -L "$ROOTFS_DIR/etc/systemd/system/timers.target.wants/$unite" ] || erreur "$unite n'est pas activé."
+done
+for unite in "${CHEMINS[@]}"; do
+	[ -L "$ROOTFS_DIR/etc/systemd/system/paths.target.wants/$unite" ] || erreur "$unite n'est pas activé."
+done
+[ -x "$ROOTFS_DIR/usr/bin/ssh-keygen" ] || erreur "ssh-keygen absent (openssh-client) : la box ne pourrait vérifier aucune version."
+for outil in sfdisk partx resize2fs mkfs.vfat mkfs.ext4 blkid findmnt dumpe2fs; do
+	[ -x "$ROOTFS_DIR/usr/sbin/$outil" ] || [ -x "$ROOTFS_DIR/sbin/$outil" ] || [ -x "$ROOTFS_DIR/usr/bin/$outil" ] ||
+		erreur "$outil absent : le SSD ne pourrait pas être partagé au premier démarrage."
 done
 [ -x "$ROOTFS_DIR/usr/bin/avahi-publish" ] || erreur "avahi-publish absent (paquet avahi-utils) : hakos-noms n'annoncerait aucun nom."
 [ -L "$ROOTFS_DIR/etc/systemd/system/docker.service.requires/hakos-parefeu.service" ] ||
@@ -90,7 +108,8 @@ for chemin in lib/commun.sh lib/premier-demarrage.sh lib/phase.sh parefeu/hakos.
 	home/site/licences/heroicons-LICENSE.txt \
 	home/docker-compose.yml home/env.modele \
 	immich/docker-compose.yml immich/env.modele immich/config/hakos.json \
-	nextcloud/docker-compose.yml nextcloud/env.modele; do
+	nextcloud/docker-compose.yml nextcloud/env.modele \
+	maj/maj.py maj/signataires maj/fichiers.txt disque/disposer.sh home/site/maj.js gestion/modules/mises_a_jour.py; do
 	[ -f "$BOITE/$chemin" ] || manquants+=("/opt/box/$chemin")
 done
 [ ${#manquants[@]} -eq 0 ] || erreur "fichiers absents de l'image : ${manquants[*]}"
