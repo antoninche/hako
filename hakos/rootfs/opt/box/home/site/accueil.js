@@ -112,8 +112,17 @@ function afficher(etat, age) {
 	const demarrage = apps.photos === 'demarrage' || apps.fichiers === 'demarrage';
 	if (enPanne.length) {
 		const quoi = enPanne.join(' et ');
-		$('note-applications').textContent = `${quoi[0].toUpperCase()}${quoi.slice(1)} ne répond${enPanne.length > 1 ? 'ent' : ''} pas. Débranchez la HAKO, attendez 10${ESPACE}secondes et rebranchez-la. Si cela continue, écrivez-nous.`;
-		problemes.unshift(['bad', `${quoi[0].toUpperCase()}${quoi.slice(1)} ne répond${enPanne.length > 1 ? 'ent' : ''} pas.`]);
+		const phrase = `${quoi[0].toUpperCase()}${quoi.slice(1)} ne répondent pas.`;
+		// Jamais « débranchez-la » : débrancher une HAKO allumée peut abîmer ce qu'elle écrit. Sans les
+		// photos, « Gérer ma HAKO » ne peut pas vérifier le mot de passe : pas de « Redémarrer » à proposer.
+		const photos = enPanne.includes('les photos');
+		$('note-applications-texte').textContent = photos
+			? `${phrase} Attendez quelques minutes, puis rechargez cette page. Si cela continue, écrivez-nous${ESPACE}: `
+				+ 'nous vous dirons comment la redémarrer sans rien abîmer.'
+			: `${phrase} Redémarrez la HAKO${ESPACE}: dans «${ESPACE}Gérer ma HAKO${ESPACE}», Ma HAKO, `
+				+ `«${ESPACE}Redémarrer${ESPACE}». Si cela continue, écrivez-nous.`;
+		montrer('note-applications-redemarrer', !photos);
+		problemes.unshift(['bad', phrase]);
 	} else if (demarrage) {
 		problemes.push(['warn', 'La HAKO démarre, encore un instant.']);
 	}
@@ -136,9 +145,23 @@ async function lire() {
 		// L'heure de la box (en-tête Date) plutôt que celle de l'appareil, qui peut être fausse.
 		const maintenant = Date.parse(reponse.headers.get('Date') || '') || Date.now();
 		afficher(etat, Math.round(maintenant / 1000 - etat.verifie));
+		montrer('etat-reessayer', false);
 	} catch {
 		etatGeneral('warn', 'État illisible pour le moment.');
-		$('etat-quand').textContent = 'La HAKO vient peut-être de démarrer. Nouvel essai dans une minute.';
+		$('etat-quand').textContent = 'La HAKO vient peut-être de démarrer. Nouvel essai dans une minute, ou tout de suite :';
+		montrer('etat-reessayer', true);
+	}
+}
+
+// « Réessayer » sous un état illisible : le bouton tourne pendant la lecture.
+async function relire() {
+	const bouton = $('etat-reessayer');
+	if (bouton.getAttribute('aria-busy') === 'true') return;
+	bouton.setAttribute('aria-busy', 'true');
+	try {
+		await lire();
+	} finally {
+		bouton.removeAttribute('aria-busy');
 	}
 }
 
@@ -351,6 +374,7 @@ async function lireTravail() {
 }
 
 liensDesApplications();
+$('etat-reessayer').addEventListener('click', relire);
 $('pied').textContent = `HakOS · http://${location.host}`;
 lire();
 lireGestion();

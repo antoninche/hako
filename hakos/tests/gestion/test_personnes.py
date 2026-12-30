@@ -268,6 +268,9 @@ class Personnes(unittest.TestCase):
         self.assertEqual([a['id'] for a in lea['actions']], ['mot_de_passe'])
         self.assertEqual([a['id'] for a in tom['actions']], ['mot_de_passe', 'retirer'])
         self.assertEqual(tom['actions'][1]['confirmer']['taper'], 'Tom')
+        # Les deux grosses actions partent après le compte à rebours de la page (« Annuler »).
+        self.assertEqual([a.get('annulable') for a in tom['actions']],
+                         ['Nouveau mot de passe pour Tom', 'Retrait de Tom'])
         self.assertEqual([a['id'] for a in carte['actions']], ['ajouter'])
         json.dumps(carte)
 

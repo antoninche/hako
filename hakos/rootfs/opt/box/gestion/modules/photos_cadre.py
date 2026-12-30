@@ -55,8 +55,9 @@ CONFIRMER_COUPER = {'titre': 'Couper ce cadre\u00a0?', 'bouton': 'Couper le cadr
                     'texte': ('La tablette ou la télé n’affichera plus ces photos. L’album et ses photos '
                               'ne sont pas touchés.')}
 
-MESSAGE_INCONNU = 'La HAKO ne connaît pas cette demande.'
-MESSAGE_PERIME = 'Ce que montre la page n’est plus à jour. Rechargez-la, puis recommencez.'
+MESSAGE_INCONNU = 'La HAKO ne connaît pas cette demande. Mettez la page à jour, puis recommencez.'
+MESSAGE_PERIME = ('La page n’était plus à jour. Elle vient de se mettre à jour\u00a0: regardez, puis '
+                  'recommencez si besoin.')
 MESSAGE_VIDE = f'Cet album est vide{ESPACE}: ajoutez-y des photos dans Mes photos, puis revenez ici.'
 MESSAGE_RATE = 'La HAKO n’a pas pu préparer le cadre. Rien n’a été changé. Réessayez dans un instant.'
 MESSAGE_RELU = 'La HAKO n’a pas pu retrouver ce cadre. Réessayez dans un instant.'
@@ -166,7 +167,8 @@ def cartes(ctx):
                          'actions': [{'id': 'montrer', 'libelle': 'Montrer l’adresse du cadre',
                                       'style': 'normal', 'confirmer': None, 'champs': []},
                                      {'id': 'couper', 'libelle': 'Couper le cadre', 'style': 'danger',
-                                      'champs': [], 'confirmer': CONFIRMER_COUPER}]})
+                                      'champs': [], 'confirmer': CONFIRMER_COUPER,
+                                      'annulable': f'Coupure du cadre «\u00a0{nom}\u00a0»'}]})
     texte = TEXTE
     actions = []
     albums = _albums(ctx)

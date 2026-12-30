@@ -66,7 +66,8 @@ MESSAGE_LISTE = photos_import.MESSAGE_LISTE
 MESSAGE_SANS_COMPTE = ('Cette personne n’a pas encore de place dans Mes fichiers. Qu’elle ouvre Mes fichiers une '
                        'fois avec son mot de passe, puis recommencez.')
 MESSAGE_AUCUN = 'La HAKO n’a trouvé aucun fichier à recopier sur ce disque.'
-MESSAGE_PLEINE = f'La HAKO n’a plus de place pour les fichiers{ESPACE}: rien n’a été recopié.'
+MESSAGE_PLEINE = (f'La HAKO n’a plus de place pour les fichiers{ESPACE}: rien n’a été recopié. Faites de la place, '
+                  'puis recommencez.')
 MESSAGE_PARTI = 'Rien n’a été recopié.'
 PLEIN = ('La HAKO n’a plus de place pour les fichiers{e}: {fait} sur {total}. Ceux qui sont recopiés le '
          'restent. Faites de la place, puis recommencez{e}: la HAKO saute ceux qu’elle a déjà.')

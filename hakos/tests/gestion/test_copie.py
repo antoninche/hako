@@ -315,6 +315,9 @@ class Copie(unittest.TestCase):
         self.assertEqual(actions['preparer']['confirmer']['taper'], 'EFFACER')
         self.assertIn('3\u00a0fichiers, 1\u00a0To', actions['preparer']['confirmer']['texte'])
         self.assertIsNone(actions['utiliser']['confirmer'].get('taper'))
+        # Effacer part après le compte à rebours de la page ; utiliser (rien n'est effacé), tout de suite.
+        self.assertEqual(actions['preparer']['annulable'], 'Effacement du disque')
+        self.assertNotIn('annulable', actions['utiliser'])
         # Regardé en lecture seule, puis refermé.
         self.assertEqual(self.disques.montages, [(disque.cle, False)])
         self.assertFalse(self.disques.ouverts)
@@ -822,6 +825,15 @@ class Copie(unittest.TestCase):
         _, entree = self.premier_disque()
         copie._modifier(self.ctx(), entree['id'], complete='2026-12-20T03:10:00+01:00', etat='a refaire')
         self.assertEqual(copie.derniere_complete(self.ctx()), '2026-12-20T03:10:00+01:00')
+
+    def test_un_seul_disque_sa_date_n_est_dite_qu_une_fois(self):
+        _, entree = self.premier_disque()
+        copie._modifier(self.ctx(), entree['id'], complete='2026-12-20T03:10:00+01:00', etat='complete')
+        carte = next(c for c in copie.cartes(self.ctx()) if c['id'] == copie.CARTE_DISQUES)
+        self.assertTrue(carte['etat']['phrase'].startswith('Dernière copie complète'))
+        self.assertEqual(carte['texte'], '')    # la rubrique dit déjà à quoi sert la copie
+        self.assertNotIn('Dernière copie complète', carte['elements'][0]['texte'])
+        self.assertIn('Branché.', carte['elements'][0]['texte'])
 
     def test_retrait_pas_alle_au_bout_la_personne_reste_dans_la_copie(self):
         # Tom : retrait noté mais compte encore actif dans Immich (DELETE raté) ; Zoé : retirée dans Immich.

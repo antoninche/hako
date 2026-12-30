@@ -465,7 +465,8 @@ for chemin in gestion/gestion.py gestion/session.py gestion/travaux.py gestion/r
 	gestion/modules/photos_invites.py gestion/modules/photos_cadre.py gestion/modules/sante.py \
 	gestion/modules/boitier.py home/site/cadre/index.html home/site/cadre/cadre.js home/site/cadre/cadre.css \
 	home/nginx/cadre.conf \
-	home/site/gerer/index.html home/site/gerer/gerer.js home/site/gerer/gerer.css; do
+	home/site/gerer/index.html home/site/gerer/gerer.js home/site/gerer/gerer.css \
+	home/site/licences/heroicons-LICENSE.txt; do
 	[ -s "$boite/$chemin" ] || manque="$manque $chemin"
 done
 if [ -z "$manque" ] && [ "$(stat -c '%a' "$boite/gestion/gestion.py" 2>/dev/null)" = 755 ] &&

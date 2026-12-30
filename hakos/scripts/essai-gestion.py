@@ -689,13 +689,25 @@ def essai_carte(bilan, gestion, applications, disques, courriel):
     disques.detacher('carte.img')
 
 
+def element_vide(gestion, delai=60):
+    """L'élément du disque vide (secours.img, sans partition) dans « Disques branchés ». La carte peut
+    montrer encore un instant le disque d'avant (la carte mémoire, tout juste débranchée) : il est sauté."""
+    fin = time.monotonic() + delai
+    while time.monotonic() < fin:
+        carte = gestion.carte('copie-branches') or {}
+        for element in carte.get('elements', []):
+            if 'ne sait pas lire ce disque' in element.get('texte', ''):
+                return element
+        time.sleep(2)
+    return None
+
+
 def essai_secours(bilan, gestion, applications, disques, ident_essai):
     disques.disque_vide()
     disques.attacher('secours.img')
-    carte = gestion.attendre_carte('copie-branches')
-    if not bilan.verifier(carte is not None and carte['elements'], 'disque vide vu par la copie de secours'):
+    element = element_vide(gestion)
+    if not bilan.verifier(element is not None, 'disque vide vu par la copie de secours'):
         return
-    element = carte['elements'][0]
     _, _, fin = gestion.faire('copie-branches', 'preparer', element['id'], {'nom': 'Essai'})
     nombres = fin.get('nombres') or {}
     bilan.verifier(fin.get('sorte') == 'copie' and fin.get('resultat') == 'fini' and nombres.get('relus'),
@@ -706,8 +718,10 @@ def essai_secours(bilan, gestion, applications, disques, ident_essai):
                    f'disque de secours : photos et LISEZ-MOI ({len(fichiers)} fichiers, '
                    f'par exemple {next((f for f in fichiers if "/Photos/" in f), "aucune photo")})')
     carte = gestion.carte('copie-disques')
-    bilan.verifier(carte and (carte.get('etat') or {}).get('niveau') == 'ok',
-                   'carte de la copie : dernière copie complète')
+    if not bilan.verifier(carte and (carte.get('etat') or {}).get('niveau') == 'ok' and carte.get('elements'),
+                          'carte de la copie : dernière copie complète'):
+        disques.detacher('secours.img')
+        return
     element = carte['elements'][0]
     action = next(a for a in element['actions'] if a['id'] == 'remettre')
     avant = applications.photos_de(ident_essai)

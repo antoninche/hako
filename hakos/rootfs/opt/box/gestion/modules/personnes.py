@@ -98,7 +98,8 @@ SQL_ENVOIS = ('SELECT "ownerId", floor(extract(epoch FROM max("createdAt")))::bi
               'WHERE "deletedAt" IS NULL AND "libraryId" IS NULL GROUP BY "ownerId";')
 SQL_ETAT = 'SELECT "deletedAt" IS NULL FROM "user" WHERE id = :\'id\';'
 
-MESSAGE_PERIME = 'Ce que montre la page n’est plus à jour. Rechargez-la, puis recommencez.'
+MESSAGE_PERIME = ('La page n’était plus à jour. Elle vient de se mettre à jour\u00a0: regardez, puis '
+                  'recommencez si besoin.')
 MESSAGE_OCCUPE = 'La HAKO fait déjà un changement dans les personnes. Réessayez dans un instant.'
 MESSAGE_PLEIN = (f'La HAKO a déjà {foyer.MAX_PERSONNES}{ESPACE}personnes{ESPACE}: '
                  'c’est le plus grand nombre possible.')
@@ -395,10 +396,12 @@ def _actions_personne(utilisateur, prenom, libelle=None):
     if responsable:
         texte += ' Ce mot de passe sert aussi à ouvrir «\u00a0Gérer ma HAKO\u00a0».'
     actions = [{'id': 'mot_de_passe', 'libelle': 'Nouveau mot de passe', 'style': 'normal', 'champs': [],
+                'annulable': f'Nouveau mot de passe pour {prenom}',
                 'confirmer': {'titre': f'Donner un nouveau mot de passe à {prenom}', 'texte': texte,
                               'bouton': 'Créer un nouveau mot de passe'}}]
     if not responsable:
         actions.append({'id': 'retirer', 'libelle': 'Retirer', 'style': 'danger', 'champs': [],
+                        'annulable': f'Retrait de {prenom}',
                         'confirmer': {'titre': f'Retirer {prenom}', 'bouton': f'Retirer {prenom}',
                                       'taper': prenom,
                                       'texte': (f'{prenom} ne pourra plus se connecter. Ses photos et ses '
@@ -706,7 +709,7 @@ def _retirer(ctx, ident):
             # Note gardée : compte retiré, la carte offre « Annuler le retrait » ; compte actif, la veille
             # oublie la note au bout de 7 jours.
             raise Refus(500, 'a_verifier', f'La HAKO n’a pas pu vérifier où en est le retrait de {prenom}. '
-                                           'Rechargez la page dans un moment pour le voir.') from None
+                                           'Mettez la page à jour dans un moment pour le voir.') from None
         ctx.journal('personnes : compte des photos retiré malgré la réponse, retrait poursuivi')
     try:
         if identifiant in comptes_fichiers(ctx):

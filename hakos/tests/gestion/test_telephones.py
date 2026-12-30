@@ -173,6 +173,8 @@ class Telephones(unittest.TestCase):
         self.assertEqual(self.element()['texte'], 'Pas encore de QR code donné par la HAKO.')
         confirmer = self.element()['actions'][1]['confirmer']
         self.assertIn('Mes photos reste ouvert', confirmer['texte'])
+        self.assertEqual(self.element()['actions'][1]['annulable'], 'Déconnexion des téléphones de Tom')
+        self.assertNotIn('annulable', self.element()['actions'][0])
 
     def test_deux_personnes_du_meme_prenom_se_distinguent(self):
         autre = '5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e'

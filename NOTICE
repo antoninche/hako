@@ -31,6 +31,9 @@ désigner un autre produit, service ou site sans l'accord écrit des auteurs.
   dans le dossier de chaque police ;
 - Bootstrap Icons, three.js et meshoptimizer : licence MIT, dont les textes
   sont dans site/public/licences/ ;
+- Heroicons (Tailwind Labs), les icônes des pages de la HAKO (accueil et
+  « Gérer ma HAKO ») : licence MIT, dont le texte est dans
+  hakos/rootfs/opt/box/home/site/licences/ ;
 - la liste de mots des mots de passe (hakos/rootfs/opt/box/assistant/mots.txt),
   tirée de la liste française de diceware : CC0 1.0 ;
 - les logiciels livrés dans l'image de HakOS (Raspberry Pi OS, Docker,

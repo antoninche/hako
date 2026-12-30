@@ -596,7 +596,8 @@ class Maison:
                            {'id': 'debrancher', 'libelle': 'Débrancher le disque', 'style': 'normal',
                             'confirmer': None, 'champs': []}]
             actions.append({'id': 'oublier', 'libelle': 'Ne plus utiliser ce disque', 'style': 'normal',
-                            'champs': [], 'confirmer': OUBLIER_DISQUE})
+                            'champs': [], 'confirmer': OUBLIER_DISQUE,
+                            'annulable': 'Retrait de ce disque de secours'})
             cartes.append({
                 'id': 'copie-disque', 'rubrique': 'copie', 'ordre': 10, 'titre': 'Disque de secours',
                 'texte': 'Une deuxième copie de vos photos et de vos fichiers, sur un disque à vous.',
@@ -631,7 +632,7 @@ class Maison:
                 'choix': [],
                 'actions': [
                     {'id': 'preparer', 'libelle': 'En faire le disque de secours', 'style': 'danger',
-                     'champs': [], 'confirmer': PREPARER_DISQUE},
+                     'champs': [], 'confirmer': PREPARER_DISQUE, 'annulable': 'Effacement du disque'},
                     {'id': 'rien', 'libelle': 'Rien pour l’instant', 'style': 'normal', 'champs': [],
                      'confirmer': None},
                     # Comme copie._element_branche : FIN_PAS_FERME nomme ce bouton.
@@ -658,6 +659,7 @@ class Maison:
     def _element_personne(self, personne):
         prenom = personne['prenom']
         mot = {'id': 'mot', 'libelle': 'Nouveau mot de passe', 'style': 'normal', 'champs': [],
+               'annulable': f'Nouveau mot de passe pour {prenom}',
                'confirmer': {'titre': f'Donner un nouveau mot de passe à {prenom}',
                              'texte': 'L’ancien mot de passe ne marchera plus. Les téléphones déjà '
                                       'connectés le restent.',
@@ -674,6 +676,7 @@ class Maison:
         actions = [mot]
         if not personne['responsable']:
             actions.append({'id': 'retirer', 'libelle': 'Retirer', 'style': 'danger', 'champs': [],
+                            'annulable': f'Retrait de {prenom}',
                             'confirmer': {'titre': f'Retirer {prenom} ?',
                                           'bouton': f'Fermer le compte de {prenom}',
                                           'texte': f'{prenom} ne pourra plus se connecter. Ses photos et '
@@ -715,6 +718,7 @@ class Maison:
                                         'style': 'principal', 'confirmer': None, 'champs': []},
                                        {'id': 'deconnecter', 'libelle': 'Déconnecter ses téléphones',
                                         'style': 'danger', 'champs': [],
+                                        'annulable': f'Déconnexion des téléphones de {p["prenom"]}',
                                         'confirmer': {'titre': f'Déconnecter les téléphones de {p["prenom"]}',
                                                       'bouton': 'Déconnecter',
                                                       'texte': 'Essai : rien n’est déconnecté.'}}]}
@@ -837,9 +841,9 @@ class Maison:
              'texte': 'Pour la déplacer ou la débrancher, éteignez-la d’abord.', 'etat': None,
              'lignes': [], 'choix': [], 'elements': [],
              'actions': [{'id': 'eteindre', 'libelle': 'Éteindre', 'style': 'danger', 'confirmer': eteindre,
-                          'champs': []},
+                          'champs': [], 'annulable': 'Extinction de la HAKO'},
                          {'id': 'redemarrer', 'libelle': 'Redémarrer', 'style': 'normal',
-                          'confirmer': redemarrer, 'champs': []}]},
+                          'confirmer': redemarrer, 'champs': [], 'annulable': 'Redémarrage de la HAKO'}]},
             {'id': 'hako-journal', 'rubrique': 'hako', 'ordre': 50, 'titre': 'Ce qui s’est passé',
              'texte': '', 'etat': None, 'lignes': [], 'choix': [], 'actions': [],
              'elements': [{'id': f'j{i}', 'titre': quand, 'texte': quoi, 'etat': None, 'actions': []}

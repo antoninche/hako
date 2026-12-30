@@ -5,6 +5,7 @@ avec une horloge injectée ; les formes de réponse sont comparées à celles du
 (travaux.py, session.py). Les fichiers de la page sont lus tels quels.
 """
 
+import hashlib
 import http.client
 import json
 import re
@@ -16,7 +17,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from commun import DEPOT, NGINX, SITE, Horloge, charger_page_essai
+from commun import BOITE, DEPOT, NGINX, SITE, Horloge, charger_page_essai
 
 ESSAI = charger_page_essai()
 
@@ -395,6 +396,139 @@ class FinDuTravailEnDirect(unittest.TestCase):
         vu, = self.jouer([{'travail': None, 'dernier': soir, 'attente': None}], suivi)
         self.assertEqual((vu['fin'], vu['debrancher']),
                          (f'copie|{self.SOIR}', 'Vous pouvez débrancher le disque.'))
+
+
+class ErreursDeLaPage(unittest.TestCase):
+    """phraseRefus() et remedes() de gerer.js, joués par node (tests/page/page_refus.js) : chaque refus
+    dit ce qui s'est passé, jamais un code seul, et propose la suite qui convient."""
+
+    def setUp(self):
+        if shutil.which('node') is None:
+            self.skipTest('node absent')
+
+    def jouer(self, cas):
+        fini = subprocess.run(['node', str(DEPOT / 'tests' / 'page' / 'page_refus.js'),
+                               str(SITE / 'gerer' / 'gerer.js'), json.dumps(cas)],
+                              capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(fini.returncode, 0, fini.stderr)
+        return json.loads(fini.stdout)
+
+    def test_chaque_refus_a_sa_phrase_et_sa_suite(self):
+        cas = [
+            # Wi-Fi perdu, délai dépassé : une action est peut-être faite, on la regarde avant de refaire.
+            [0, 'reseau', '', 'action'], [0, 'delai', '', 'action'], [504, '', '', 'action'],
+            [0, 'reseau', '', 'lecture'], [0, 'reseau', '', 'choix'],
+            # Service relancé : rien n'a été fait, on peut renvoyer.
+            [502, '', '', 'action'], [503, '', '', 'lecture'],
+            [500, 'interne', gestion.MESSAGE_ACTION, 'action'],
+            [507, 'place', 'La HAKO n’a plus de place pour les photos.', 'action'],
+            [409, 'perime', gestion.MESSAGE_PERIME, 'action'],
+            [409, 'occupe', 'La HAKO termine d’abord un travail.', 'action'],
+            [400, 'invalide', gestion.MESSAGE_INVALIDE, 'action'],
+            [404, 'inconnu', gestion.MESSAGE_INCONNU, 'action'],
+            [400, 'champ', 'Tapez le prénom de la personne.', 'action'],
+            [429, 'frein', 'Trop d’essais à la suite.', 'action'],
+            [500, '', '', 'lecture'],
+            [500, 'interne', gestion.MESSAGE_ACTION, 'choix'],
+            # Une erreur de la page après une action : on regarde, jamais « Réessayer » (fait en double).
+            [None, '', '', 'action'], [None, '', '', 'lecture'],
+        ]
+        vus = self.jouer(cas)
+        boutons = [b for _, b in vus]
+        self.assertEqual(boutons, [
+            ['mettreAJour'], ['mettreAJour'], ['mettreAJour'], ['reessayer'], ['reessayer'],
+            ['reessayer'], ['reessayer'], ['mettreAJour', 'aide'], ['aide'], [], [],
+            ['mettreAJour'], ['mettreAJour'], [], [], ['reessayer', 'aide'], ['mettreAJour', 'aide'],
+            ['mettreAJour'], ['reessayer'],
+        ])
+        for (statut, code, _, _), (phrase, _) in zip(cas, vus):
+            self.assertGreater(len(phrase), 20, (statut, code))
+            self.assertNotRegex(phrase, r'\b[45]\d\d\b|interne|erreur', (statut, code))
+        self.assertIn('Wi-Fi de la maison', vus[0][0])
+        self.assertIn('mettez la page à jour', vus[0][0])
+        self.assertIn('peut-être fini', vus[1][0])
+        self.assertEqual(vus[1][0], vus[2][0])
+        self.assertIn('puis réessayez', vus[3][0])
+
+    def test_gerer_ne_dit_jamais_de_recharger_la_page(self):
+        # Recharger « Gérer ma HAKO » ferme la session (le jeton ne vit que dans la page) : le bouton
+        # « Mettre la page à jour » relit tout sans redemander le mot de passe. (L'accueil, sans session,
+        # peut le dire.)
+        fichiers = [SITE / 'gerer' / 'gerer.js', SITE / 'gerer' / 'index.html',
+                    *sorted((BOITE / 'gestion').rglob('*.py'))]
+        for fichier in fichiers:
+            self.assertNotRegex(fichier.read_text(encoding='utf-8'), r'[Rr]echargez', fichier)
+
+    def test_l_accueil_ne_conseille_pas_de_debrancher_une_hako_allumee(self):
+        code = (SITE / 'accueil.js').read_text(encoding='utf-8')
+        self.assertNotIn('Débranchez la HAKO', code)
+        self.assertNotIn('ne répond${', code)
+        self.assertIn('ne répondent pas.', code)
+
+    def test_les_delais_de_la_page_attendent_nginx(self):
+        # Une action attend la réponse de nginx (504 à proxy_read_timeout) avant que la page abandonne.
+        code = (SITE / 'gerer' / 'gerer.js').read_text(encoding='utf-8')
+        accueil = (NGINX / 'accueil.conf').read_text(encoding='utf-8')
+        nginx = {int(s) for s in re.findall(r'proxy_read_timeout (\d+)s;', accueil)}
+        delai = re.search(r'const DELAI_ACTION = (\d+)_(\d+);', code)
+        self.assertIsNotNone(delai)
+        self.assertGreater(int(delai.group(1) + delai.group(2)), max(nginx) * 1000)
+
+    def test_une_grosse_action_attend_son_compte_a_rebours(self):
+        # Joué par node (tests/page/page_decompte.js) : demarrer() pour de vrai, minuteries à la main.
+        self.assertIn('const DECOMPTE = 5;', (SITE / 'gerer' / 'gerer.js').read_text(encoding='utf-8'))
+        fini = subprocess.run(['node', str(DEPOT / 'tests' / 'page' / 'page_decompte.js'),
+                               str(SITE / 'gerer' / 'gerer.js')],
+                              capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(fini.returncode, 0, fini.stderr)
+        vus = json.loads(fini.stdout)
+        annuler = vus['annuler']
+        self.assertEqual(annuler['pendant'], {'visible': True, 'texte': 'Retrait de Tom dans 5\u00a0secondes',
+                                              'bouton': True})
+        self.assertEqual(annuler['apres2s']['texte'], 'Retrait de Tom dans 3\u00a0secondes')
+        self.assertEqual(annuler['focus'], 'annuler-bouton')
+        # Annulée : rien n'est envoyé, la phrase le dit, puis la bande s'en va.
+        self.assertEqual(annuler['appels'], [])
+        self.assertEqual(annuler['apres'], {'visible': True, 'texte': 'Annulé\u00a0: rien n’a été fait.',
+                                            'bouton': False})
+        self.assertFalse(annuler['bandeFinale']['visible'])
+        # Au bout des 5 s, l'action part une fois, pas avant.
+        self.assertEqual((vus['bout']['avant'], vus['bout']['appels']), (0, ['POST agir']))
+        self.assertFalse(vus['bout']['bande']['visible'])
+        # Page cachée ou quittée : annulée (une réponse comme un mot de passe nouveau serait perdue).
+        self.assertFalse(vus['cachee']['part'])
+        self.assertIn('la page a été quittée', vus['cachee']['bande']['texte'])
+        self.assertEqual(vus['quittee'], {'part': False, 'envoyes': ['DELETE session']})
+        # Une demande partie et sans réponse : la session n'est pas fermée sous elle.
+        self.assertEqual(vus['quitteeEnRoute']['envoyes'], [])
+        # Une seule à la fois : la première part quand la seconde commence.
+        self.assertEqual((vus['deux']['premiere'], vus['deux']['seconde']), (True, False))
+        self.assertIn('Retrait de Zoé', vus['deux']['bande']['texte'])
+        self.assertFalse(vus['session']['part'])
+        self.assertNotIn('session', vus['session']['bande']['texte'])
+        self.assertFalse(vus['echap']['part'])
+        # « Occupée » ne reste pas affiché une fois le travail fini.
+        self.assertEqual(vus['occupee'], {'avant': True, 'apres': False, 'autre': True})
+        for id_ in ('annuler', 'annuler-texte', 'annuler-bouton', 'annuler-barre'):
+            self.assertIn(f'id="{id_}"', (SITE / 'gerer' / 'index.html').read_text(encoding='utf-8'))
+
+    def test_une_police_changee_change_de_nom(self):
+        # nginx les garde un an dans le navigateur (immutable, defaut.conf) : leur nom finit par le
+        # début de leur empreinte, une police remplacée sous le même nom resterait l'ancienne.
+        polices = sorted((BOITE / 'home').glob('*/fonts/*/*.woff2'))
+        self.assertGreaterEqual(len(polices), 3)
+        for police in polices:
+            suffixe = re.search(r'-([0-9a-f]{8})\.woff2$', police.name)
+            self.assertIsNotNone(suffixe, police.name)
+            self.assertEqual(hashlib.sha256(police.read_bytes()).hexdigest()[:8], suffixe.group(1), police)
+        self.assertIn('~^/fonts/.+\\.woff2$ "public, max-age=31536000, immutable";',
+                      (NGINX / 'defaut.conf').read_text(encoding='utf-8'))
+
+    def test_les_icones_ont_leur_licence(self):
+        licence = (SITE / 'licences' / 'heroicons-LICENSE.txt').read_text(encoding='utf-8')
+        self.assertTrue(licence.startswith('MIT License'))
+        self.assertIn('Tailwind Labs', licence)
+        self.assertIn('Heroicons 2.2.0', (SITE / 'gerer' / 'gerer.js').read_text(encoding='utf-8'))
 
 
 class FichiersDeLaPage(unittest.TestCase):

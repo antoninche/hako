@@ -129,8 +129,33 @@ select {
 	margin: 0;
 }
 
-.note.bad .btn {
+.vue-erreur .message-boutons {
 	margin-top: 0.75rem;
+}
+
+/* Rien à faire : une phrase calme, avec la place réservée à la mascotte (le signe 箱 pour l'instant). */
+.tout-va-bien {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	margin: 0 0 1.5rem;
+}
+
+.tout-va-bien p {
+	margin: 0;
+}
+
+.mascotte {
+	flex: none;
+	width: 3.5rem;
+	height: 3.5rem;
+	border-radius: 12px;
+}
+
+@media (max-width: 55.99rem) {
+	.gestion.ouverte .tout-va-bien {
+		display: none;
+	}
 }
 
 .rubriques ul {
@@ -153,14 +178,31 @@ select {
 	text-decoration: none;
 }
 
-.rubrique-lien::after {
+.rubrique-lien-fleche {
 	position: absolute;
 	top: 50%;
-	right: 1rem;
+	right: 0.9rem;
+	width: 1.3rem;
+	height: 1.3rem;
 	color: var(--noyer);
-	font: 500 1.9rem/1 var(--display);
-	content: '\203A';
-	transform: translateY(-55%);
+	transform: translateY(-50%);
+}
+
+/* L'icône de la rubrique devant son titre : pleine pour la rubrique ouverte seulement. */
+.rubrique-lien-tete {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+}
+
+.rubrique-lien-tete .icone {
+	width: 1.5rem;
+	height: 1.5rem;
+	color: var(--noyer);
+}
+
+.rubrique-lien[aria-current='page'] .rubrique-lien-tete .icone {
+	color: var(--chocolat);
 }
 
 .rubrique-lien:hover {
@@ -209,10 +251,8 @@ select {
 	font-weight: 700;
 }
 
-.retour-liste::before {
-	margin-right: 0.4rem;
-	content: '\2039';
-	font: 500 1.6rem/1 var(--display);
+.retour-liste .icone {
+	margin-right: 0.35rem;
 }
 
 .rubrique > h2 {
@@ -439,7 +479,8 @@ select {
 	margin-bottom: 0.2rem;
 }
 
-/* Réponse de la HAKO sous une carte, un élément ou un choix. */
+/* Réponse de la HAKO sous une carte, un élément ou un choix : icône, phrase, puis les boutons de la
+   suite (Réessayer, Mettre la page à jour, Demander de l'aide). Même forme partout. */
 .message {
 	margin: 0.8rem 0 0;
 	padding: 0.6rem 0.85rem;
@@ -448,17 +489,134 @@ select {
 	font-size: 1rem;
 }
 
+.message-texte {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.55rem;
+	margin: 0;
+}
+
+.message-texte .icone {
+	margin-top: 0.1em;
+	color: var(--olive);
+}
+
 .message.erreur {
 	border-left-color: var(--rouge);
 }
 
-.message.attente {
+.message.erreur .message-texte .icone,
+.vue-erreur .message-texte .icone {
+	color: var(--rouge);
+}
+
+.message.attente,
+.message.info {
 	border-left-color: var(--noyer);
+}
+
+.message.attente .message-texte .icone,
+.message.info .message-texte .icone {
+	color: var(--noyer);
+}
+
+.message-boutons {
+	margin-top: 0.6rem;
+	gap: 0.6rem;
+}
+
+/* L'action faite : une coche sur son bouton, le temps de la voir. */
+.btn.reussi {
+	border-color: var(--olive);
+}
+
+.btn.reussi .icone {
+	animation: coche 0.25s ease-out;
+}
+
+@keyframes coche {
+	from {
+		transform: scale(0.4);
+		opacity: 0;
+	}
 }
 
 @media (max-width: 30rem) {
 	.action-formulaire .btn {
 		justify-self: stretch;
+	}
+}
+
+/* --- « Annuler » : le compte à rebours d'une grosse action, en bas de l'écran --- */
+
+.annuler {
+	position: fixed;
+	right: 1rem;
+	bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+	left: 1rem;
+	z-index: 10;
+	max-width: 34rem;
+	margin: 0 auto;
+	overflow: hidden;
+	border-radius: var(--r);
+	background: var(--chocolat);
+	box-shadow: 0 6px 24px rgb(65 45 30 / 0.3);
+	color: var(--creme);
+}
+
+.annuler-corps {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6rem 1rem;
+	padding: 0.7rem 0.7rem 0.7rem 1rem;
+}
+
+.annuler-texte {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+	margin: 0;
+	font-weight: 700;
+}
+
+.annuler .btn {
+	border-color: var(--creme);
+	color: var(--creme);
+}
+
+.annuler .btn:hover {
+	background: var(--creme);
+	color: var(--chocolat);
+}
+
+.annuler :focus-visible {
+	outline-color: var(--creme);
+}
+
+/* La barre se vide en DECOMPTE secondes (gerer.js) ; sans mouvement, le nombre suffit. */
+.annuler-barre {
+	height: 4px;
+	background: var(--caramel);
+	transform-origin: left;
+}
+
+.annuler-barre.apparait {
+	animation: vide 5s linear forwards;
+}
+
+.annuler-fait .annuler-barre {
+	visibility: hidden;
+}
+
+@keyframes vide {
+	from {
+		transform: scaleX(1);
+	}
+
+	to {
+		transform: scaleX(0);
 	}
 }
 
@@ -601,6 +759,7 @@ select {
 	.bande-session,
 	.travail,
 	.btn,
+	.annuler,
 	dialog {
 		display: none !important;
 	}

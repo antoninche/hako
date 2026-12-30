@@ -87,6 +87,7 @@ for chemin in lib/commun.sh lib/premier-demarrage.sh lib/phase.sh parefeu/hakos.
 	gestion/modules/boitier.py home/site/cadre/index.html home/site/cadre/cadre.js home/site/cadre/cadre.css \
 	home/nginx/cadre.conf \
 	home/site/gerer/index.html home/site/gerer/gerer.js home/site/gerer/gerer.css \
+	home/site/licences/heroicons-LICENSE.txt \
 	home/docker-compose.yml home/env.modele \
 	immich/docker-compose.yml immich/env.modele immich/config/hakos.json \
 	nextcloud/docker-compose.yml nextcloud/env.modele; do

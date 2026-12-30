@@ -29,6 +29,20 @@
  * Une fiche « secret » (QR code de connexion d'un téléphone) ne s'imprime pas (bouton caché, QR code
  * masqué à l'impression) et se ferme quand la session finit.
  * La rubrique ouverte est dans l'adresse (/gerer/#copie) : la flèche de retour marche.
+ *
+ * Quand la HAKO refuse ou ne répond pas, la phrase dit ce qui s'est passé et quoi vérifier, et des
+ * boutons proposent la suite (remedes) : « Réessayer » (la même demande, quand la refaire ne change
+ * rien de plus), « Mettre la page à jour » (une action dont on ne sait pas si elle est faite : la vue
+ * relue le montre ; jamais un rechargement, qui fermerait la session), « Demander de l'aide » (la
+ * carte du rapport pour notre équipe, sinon « Nous écrire »). Chaque appel a un délai (DELAI_LECTURE,
+ * DELAI_ACTION) : un Wi-Fi perdu en route ne laisse pas la page attendre sans fin.
+ * Une grosse action (« annulable » dans sa carte : retirer quelqu'un, effacer un disque, éteindre…)
+ * part après un compte à rebours de DECOMPTE secondes, avec « Annuler » (bande #annuler) : annulée,
+ * elle n'est jamais envoyée. Page cachée ou quittée pendant le compte : elle est annulée aussi (sa réponse,
+ * un mot de passe nouveau par exemple, ne pourrait plus être montrée).
+ * Icônes : Heroicons 2.2.0 (MIT, licences/heroicons-LICENSE.txt), dessinées par le script dans la
+ * page, sans fichier à charger. Vibration courte (Android seulement : Safari sur iPhone n'en a pas)
+ * pour une action faite ou refusée, jamais pour une lecture.
  */
 'use strict';
 
@@ -44,9 +58,20 @@ const QR_MAX = 177;
 const PIXELS_QR = 8;                   // pixels de la toile par point du QR code : net à l'impression
 const LONGUEUR_CHAMP = 200;            // comme le service (champs_valides)
 const FIN_RECENTE = 12 * 3600 * 1000;  // ms : fin d'un travail sur un disque remontrée après un rechargement
+const DELAI_LECTURE = 15_000;          // ms : GET /resume et /travail sans réponse, la HAKO ne répond pas
+const DELAI_ACTION = 65_000;           // ms : nginx répond 504 à 60 s ; au-delà, la connexion est perdue
+const ATTENTE_MONTREE = 700;           // ms : « La HAKO s'en occupe… »
+const ATTENTE_LONGUE = 10_000;         // ms : « C'est plus long que d'habitude »
+const DECOMPTE = 5;                    // secondes avant qu'une grosse action parte (« Annuler »)
+const REUSSITE = 2500;                 // ms : la coche reste sur le bouton d'une action faite
+const ANNULE_MONTRE = 3500;            // ms : « Annulé : rien n'a été fait. »
+const CARTE_RAPPORT = 'boitier-rapport';   // le rapport pour notre équipe (modules/boitier.py)
+const ADRESSE_CONTACT = 'https://antoninche.github.io/hako/contact/';
 const nombre = new Intl.NumberFormat('fr-FR');
 const jour = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' });
 const grandEcran = window.matchMedia('(min-width: 56rem)');
+const toucher = window.matchMedia('(pointer: coarse)');
+const mouvementReduit = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const TEXTES = {
 	vide: 'Tapez le mot de passe de la personne responsable, tel qu’il est écrit sur votre fiche.',
@@ -58,13 +83,33 @@ const TEXTES = {
 	continuer: 'Continuer',
 	expiree: 'Pour continuer, tapez de nouveau le mot de passe de la personne responsable.',
 	terminee: 'C’est terminé. Pour agir de nouveau, tapez le mot de passe de la personne responsable.',
+	// Une action, un choix arrivés après la fin de la session : le service les a refusés avant tout.
+	expireeAction: `Vous n’agissiez plus comme personne responsable${ESPACE}: rien n’a été fait. Tapez de `
+		+ 'nouveau le mot de passe de la personne responsable, puis recommencez.',
 	relance: 'La HAKO relance cette partie. Réessayez dans une minute.',
-	lente: 'La HAKO n’a pas répondu à temps. Attendez une minute, puis regardez si c’est fait avant de '
-		+ 'recommencer.',
+	lente: 'La HAKO n’a pas répondu à temps. Attendez une minute, puis réessayez.',
+	// Une action sans réponse a peut-être été faite : la refaire en ajouterait une deuxième.
+	lenteAction: `La HAKO n’a pas répondu à temps. Elle a peut-être fini quand même${ESPACE}: attendez une `
+		+ 'minute, puis mettez la page à jour pour le voir.',
 	reseau: 'La HAKO ne répond pas. Vérifiez que cet appareil est relié au Wi-Fi de la maison, puis réessayez.',
+	reseauAction: 'La HAKO ne répond pas. Vérifiez que cet appareil est relié au Wi-Fi de la maison, puis '
+		+ `mettez la page à jour${ESPACE}: vous verrez si c’est fait.`,
 	inconnu: 'La HAKO n’a pas pu le faire. Réessayez dans un instant.',
+	aJour: 'La page est à jour. Regardez si c’est fait avant de recommencer.',
+	aideRapport: `Préparez ce rapport, puis envoyez-le-nous avec «${ESPACE}Nous écrire${ESPACE}», en bas de la `
+		+ 'page. Dites-nous ce que vous faisiez quand c’est arrivé.',
+	reessayer: 'Réessayer',
+	mettreAJour: 'Mettre la page à jour',
+	demanderAide: 'Demander de l’aide',
+	nousEcrire: 'Nous écrire',
 	fait: 'C’est fait.',
 	attente: 'La HAKO s’en occupe…',
+	attenteLongue: 'C’est plus long que d’habitude. La HAKO s’en occupe encore.',
+	decompte: (quoi, n) => `${quoi} dans ${n}${ESPACE}seconde${n > 1 ? 's' : ''}`,
+	decompteLu: (quoi, n) => `${quoi} dans ${n}${ESPACE}secondes. Pour l’empêcher, touchez «${ESPACE}Annuler${ESPACE}».`,
+	annule: `Annulé${ESPACE}: rien n’a été fait.`,
+	annuleSession: `Annulé${ESPACE}: vous n’agissiez plus comme personne responsable. Rien n’a été fait.`,
+	annuleQuittee: `Annulé${ESPACE}: la page a été quittée avant la fin. Rien n’a été fait.`,
 	taper: (mot) => `Pour confirmer, tapez «${ESPACE}${mot}${ESPACE}».`,
 	taperFaux: (mot) => `Ce n’est pas tout à fait ça. Tapez «${ESPACE}${mot}${ESPACE}», comme écrit au-dessus.`,
 	ficheGardee: 'Cochez la case une fois la fiche imprimée, enregistrée ou recopiée.',
@@ -114,12 +159,47 @@ const CLASSES_BOUTON = { principal: 'btn primary', normal: 'btn ghost', danger: 
 // Carte du socle (gestion.py) : son action « arreter » arrête le travail en cours.
 const CARTE_TRAVAIL = 'travail';
 
+// Icônes Heroicons 2.2.0 (24 px, MIT, licences/heroicons-LICENSE.txt) : tracés des fichiers
+// optimized/24/outline et optimized/24/solid du paquet, recopiés tels quels. Un tracé qui commence par
+// « * » a fill-rule et clip-rule « evenodd ».
+const ICONES = {
+	'shield-check': ['M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z'],
+	users: ['M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z'],
+	photo: ['m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z'],
+	folder: ['M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z'],
+	cube: ['m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9'],
+	check: ['m4.5 12.75 6 6 9-13.5'],
+	'check-circle': ['M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'],
+	'exclamation-triangle': ['M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z'],
+	'arrow-path': ['M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99'],
+	lifebuoy: ['M16.712 4.33a9.027 9.027 0 0 1 1.652 1.306c.51.51.944 1.064 1.306 1.652M16.712 4.33l-3.448 4.138m3.448-4.138a9.014 9.014 0 0 0-9.424 0M19.67 7.288l-4.138 3.448m4.138-3.448a9.014 9.014 0 0 1 0 9.424m-4.138-5.976a3.736 3.736 0 0 0-.88-1.388 3.737 3.737 0 0 0-1.388-.88m2.268 2.268a3.765 3.765 0 0 1 0 2.528m-2.268-4.796a3.765 3.765 0 0 0-2.528 0m4.796 4.796c-.181.506-.475.982-.88 1.388a3.736 3.736 0 0 1-1.388.88m2.268-2.268 4.138 3.448m0 0a9.027 9.027 0 0 1-1.306 1.652c-.51.51-1.064.944-1.652 1.306m0 0-3.448-4.138m3.448 4.138a9.014 9.014 0 0 1-9.424 0m5.976-4.138a3.765 3.765 0 0 1-2.528 0m0 0a3.736 3.736 0 0 1-1.388-.88 3.737 3.737 0 0 1-.88-1.388m2.268 2.268L7.288 19.67m0 0a9.024 9.024 0 0 1-1.652-1.306 9.027 9.027 0 0 1-1.306-1.652m0 0 4.138-3.448M4.33 16.712a9.014 9.014 0 0 1 0-9.424m4.138 5.976a3.765 3.765 0 0 1 0-2.528m0 0c.181-.506.475-.982.88-1.388a3.736 3.736 0 0 1 1.388-.88m-2.268 2.268L4.33 7.288m6.406 1.18L7.288 4.33m0 0a9.024 9.024 0 0 0-1.652 1.306A9.025 9.025 0 0 0 4.33 7.288'],
+	'arrow-uturn-left': ['M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3'],
+	'chevron-right': ['m8.25 4.5 7.5 7.5-7.5 7.5'],
+	clock: ['M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'],
+	'information-circle': ['m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z'],
+};
+const ICONES_PLEINES = {
+	'shield-check': ['*M12.516 2.17a.75.75 0 0 0-1.032 0 11.209 11.209 0 0 1-7.877 3.08.75.75 0 0 0-.722.515A12.74 12.74 0 0 0 2.25 9.75c0 5.942 4.064 10.933 9.563 12.348a.749.749 0 0 0 .374 0c5.499-1.415 9.563-6.406 9.563-12.348 0-1.39-.223-2.73-.635-3.985a.75.75 0 0 0-.722-.516l-.143.001c-2.996 0-5.717-1.17-7.734-3.08Zm3.094 8.016a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z'],
+	users: ['M4.5 6.375a4.125 4.125 0 1 1 8.25 0 4.125 4.125 0 0 1-8.25 0ZM14.25 8.625a3.375 3.375 0 1 1 6.75 0 3.375 3.375 0 0 1-6.75 0ZM1.5 19.125a7.125 7.125 0 0 1 14.25 0v.003l-.001.119a.75.75 0 0 1-.363.63 13.067 13.067 0 0 1-6.761 1.873c-2.472 0-4.786-.684-6.76-1.873a.75.75 0 0 1-.364-.63l-.001-.122ZM17.25 19.128l-.001.144a2.25 2.25 0 0 1-.233.96 10.088 10.088 0 0 0 5.06-1.01.75.75 0 0 0 .42-.643 4.875 4.875 0 0 0-6.957-4.611 8.586 8.586 0 0 1 1.71 5.157v.003Z'],
+	photo: ['*M1.5 6a2.25 2.25 0 0 1 2.25-2.25h16.5A2.25 2.25 0 0 1 22.5 6v12a2.25 2.25 0 0 1-2.25 2.25H3.75A2.25 2.25 0 0 1 1.5 18V6ZM3 16.06V18c0 .414.336.75.75.75h16.5A.75.75 0 0 0 21 18v-1.94l-2.69-2.689a1.5 1.5 0 0 0-2.12 0l-.88.879.97.97a.75.75 0 1 1-1.06 1.06l-5.16-5.159a1.5 1.5 0 0 0-2.12 0L3 16.061Zm10.125-7.81a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Z'],
+	folder: ['M19.5 21a3 3 0 0 0 3-3v-4.5a3 3 0 0 0-3-3h-15a3 3 0 0 0-3 3V18a3 3 0 0 0 3 3h15ZM1.5 10.146V6a3 3 0 0 1 3-3h5.379a2.25 2.25 0 0 1 1.59.659l2.122 2.121c.14.141.331.22.53.22H19.5a3 3 0 0 1 3 3v1.146A4.483 4.483 0 0 0 19.5 9h-15a4.483 4.483 0 0 0-3 1.146Z'],
+	cube: ['M12.378 1.602a.75.75 0 0 0-.756 0L3 6.632l9 5.25 9-5.25-8.622-5.03ZM21.75 7.93l-9 5.25v9l8.628-5.032a.75.75 0 0 0 .372-.648V7.93ZM11.25 22.18v-9l-9-5.25v8.57a.75.75 0 0 0 .372.648l8.628 5.033Z'],
+};
+// L'icône de chaque rubrique (gestion/modules/__init__.py, RUBRIQUES) ; une rubrique inconnue n'en a pas.
+const ICONES_RUBRIQUES = {
+	copie: 'shield-check', personnes: 'users', photos: 'photo', fichiers: 'folder', hako: 'cube',
+};
+const ICONES_MESSAGES = {
+	ok: 'check-circle', erreur: 'exclamation-triangle', attente: 'clock', info: 'information-circle',
+};
+
 const session = { jeton: null, inactivite: 600, dureeMax: 3600, debut: 0, derniere: 0 };
 const page = {
 	vue: null,
 	essaisFaux: 0,
 	connexion: false,          // une connexion attend sa réponse
 	occupes: new Set(),        // zones (carte, élément, choix) qui attendent une réponse
+	envois: 0,                 // demandes qui changent quelque chose, parties et pas encore répondues
 	messages: new Map(),       // zone → { texte, sorte } : réponses à garder d'un dessin à l'autre
 	ficheOuverte: false,
 	ficheUnique: false,        // la fiche ouverte ne sera plus montrée : la case la garde
@@ -132,7 +212,13 @@ const page = {
 	changement: null,          // « changement » de la dernière vue dessinée
 	minuterieChangement: 0,    // prochaine lecture de GET /resume
 	fichierAdresse: '',        // adresse blob: du fichier à enregistrer, rendue à la fermeture
+	reussites: new Map(),      // bouton (data-cle) → heure de la réponse : la coche reste REUSSITE ms
+	cartesVues: new Set(),     // « rubrique|carte » déjà dessinées : une carte nouvelle apparaît en fondu
+	rubriqueDessinee: '',      // la rubrique du dernier dessin
+	aide: false,               // « Demander de l'aide » : ouvrir la carte du rapport, une fois dessinée
 };
+// La grosse action qui attend la fin de son compte à rebours (une seule à la fois), ou null.
+let enAttente = null;
 // Le travail suivi : sa sorte et son titre servent à dire la fin (GET /travail ne rend alors que
 // « dernier »). consigne : celle de la fin affichée ; fin : « sorte|date » de cette fin ; fermee : la
 // fin fermée par « Fermer ce message » (pas remontrée) ; finLue : dernière fin annoncée.
@@ -195,6 +281,58 @@ function annoncer(phrase) {
 	setTimeout(() => { zone.textContent = phrase; }, 50);
 }
 
+// Une icône (ICONES), pleine si demandé et si elle existe (ICONES_PLEINES), cachée aux lecteurs
+// d'écran : le texte à côté dit tout. Taille et couleur viennent de la feuille de style (.icone).
+function icone(nom, pleine = false) {
+	const traces = (pleine && ICONES_PLEINES[nom]) || ICONES[nom];
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	svg.setAttribute('class', `icone${pleine && ICONES_PLEINES[nom] ? ' pleine' : ''}`);
+	svg.setAttribute('viewBox', '0 0 24 24');
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('focusable', 'false');
+	for (const trace of traces || []) {
+		const chemin = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+		if (trace.startsWith('*')) {
+			chemin.setAttribute('fill-rule', 'evenodd');
+			chemin.setAttribute('clip-rule', 'evenodd');
+		}
+		chemin.setAttribute('d', trace.replace(/^\*/, ''));
+		svg.append(chemin);
+	}
+	return svg;
+}
+
+// Une vibration courte, sur un téléphone qui sait le faire (Android : Safari sur iPhone n'a pas
+// navigator.vibrate). Seulement pour une action faite (ok) ou refusée (erreur).
+function vibrer(sorte) {
+	if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function' || !toucher.matches) return;
+	try {
+		navigator.vibrate(sorte === 'erreur' ? [30, 60, 30] : 15);
+	} catch {
+		// Le navigateur refuse (réglage, économie d'énergie) : rien à dire.
+	}
+}
+
+// Un bouton qui attend la réponse de la HAKO : grisé, avec son petit sablier (.btn[aria-busy]).
+function occuper(bouton, occupe) {
+	if (!bouton || !bouton.isConnected) return;
+	if (occupe) {
+		bouton.setAttribute('aria-disabled', 'true');
+		bouton.setAttribute('aria-busy', 'true');
+	} else {
+		bouton.removeAttribute('aria-disabled');
+		bouton.removeAttribute('aria-busy');
+	}
+}
+
+// Une animation courte, relancée à chaque appel (classe .apparait de la feuille de style).
+function faireApparaitre(noeud) {
+	if (!noeud) return;
+	noeud.classList.remove('apparait');
+	void noeud.offsetWidth;
+	noeud.classList.add('apparait');
+}
+
 // Le mot à taper pour confirmer : sans tenir compte des majuscules ni des accents (clavier de téléphone).
 function normaliser(mot) {
 	return mot.normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr-FR');
@@ -204,7 +342,9 @@ function normaliser(mot) {
 
 // options.session : envoyer le jeton (oui par défaut) ; options.geste : la réponse compte comme un
 // geste de la personne et repousse la fin de session vue par la page (oui par défaut) ;
-// options.entetes : en-têtes de plus.
+// options.entetes : en-têtes de plus. Sans réponse avant le délai, Refus(0, 'delai'). page.envois compte
+// les demandes qui changent quelque chose (pas GET) encore sans réponse : la session n'est pas fermée
+// sous elles.
 async function appeler(methode, route, corps, options = {}) {
 	const avecSession = options.session !== false;
 	const geste = options.geste !== false;
@@ -213,27 +353,39 @@ async function appeler(methode, route, corps, options = {}) {
 	if (corps !== undefined) entetes['Content-Type'] = 'application/json';
 	const jeton = avecSession ? session.jeton : null;
 	if (jeton) entetes['X-Hako-Session'] = jeton;
+	const controle = new AbortController();
+	const lecture = methode === 'GET' && route !== 'vue';
+	const minuterie = setTimeout(() => controle.abort(), lecture ? DELAI_LECTURE : DELAI_ACTION);
+	const envoi = methode !== 'GET';
+	if (envoi) page.envois += 1;
 	let reponse;
-	try {
-		reponse = await fetch(API + route, {
-			method: methode,
-			headers: entetes,
-			body: corps === undefined ? undefined : JSON.stringify(corps),
-			cache: 'no-store',
-			credentials: 'omit',
-		});
-	} catch {
-		throw new Refus(0, 'reseau');
-	}
-	const heure = Date.parse(reponse.headers.get('Date') || '');
-	if (heure) page.heureBox = heure;
 	let donnees = null;
-	if ((reponse.headers.get('Content-Type') || '').includes('json')) {
+	try {
 		try {
-			donnees = await reponse.json();
+			reponse = await fetch(API + route, {
+				method: methode,
+				headers: entetes,
+				body: corps === undefined ? undefined : JSON.stringify(corps),
+				cache: 'no-store',
+				credentials: 'omit',
+				signal: controle.signal,
+			});
 		} catch {
-			donnees = null;
+			throw new Refus(0, controle.signal.aborted ? 'delai' : 'reseau');
 		}
+		const heure = Date.parse(reponse.headers.get('Date') || '');
+		if (heure) page.heureBox = heure;
+		if ((reponse.headers.get('Content-Type') || '').includes('json')) {
+			try {
+				donnees = await reponse.json();
+			} catch {
+				// Réponse coupée en route (délai, Wi-Fi perdu) : la suite le dit d'après le statut.
+				donnees = null;
+			}
+		}
+	} finally {
+		clearTimeout(minuterie);
+		if (envoi) page.envois -= 1;
 	}
 	donnees = objet(donnees) || {};
 	if (!reponse.ok) {
@@ -244,14 +396,33 @@ async function appeler(methode, route, corps, options = {}) {
 	return donnees;
 }
 
-// La phrase à montrer quand la HAKO refuse ou ne répond pas.
-function phraseRefus(refus) {
+// La phrase à montrer quand la HAKO refuse ou ne répond pas. action : la demande changeait quelque
+// chose (sans réponse, on ne sait pas si c'est fait).
+function phraseRefus(refus, action = false) {
 	if (!(refus instanceof Refus)) return TEXTES.inconnu;
-	if (refus.statut === 0) return TEXTES.reseau;
+	if (refus.statut === 0 && refus.code === 'delai') return action ? TEXTES.lenteAction : TEXTES.lente;
+	if (refus.statut === 0) return action ? TEXTES.reseauAction : TEXTES.reseau;
 	if (refus.statut === 502) return TEXTES.relance;
 	if (refus.statut === 503) return refus.phrase || TEXTES.relance;
-	if (refus.statut === 504) return TEXTES.lente;
+	if (refus.statut === 504) return action ? TEXTES.lenteAction : TEXTES.lente;
 	return refus.phrase || TEXTES.inconnu;
+}
+
+// Ce que la personne peut faire sous un refus. sorte : 'action' (POST /agir), 'choix' (un
+// interrupteur : le renvoyer ne change rien de plus) ou 'lecture'.
+//   reessayer   : la même demande ; mettreAJour : relire la vue (jamais recharger : la session finirait) ;
+//   aide        : la carte du rapport pour notre équipe, ou « Nous écrire ».
+// Rien quand la phrase suffit : page déjà relue (perime), travail en cours (occupe), frein (429).
+function remedes(refus, sorte) {
+	if (!(refus instanceof Refus)) return sorte === 'lecture' ? ['reessayer'] : ['mettreAJour'];
+	const { statut, code } = refus;
+	if (statut === 0 || statut === 504) return sorte === 'action' ? ['mettreAJour'] : ['reessayer'];
+	if (statut === 502 || statut === 503) return ['reessayer'];
+	if (statut === 507) return ['aide'];
+	// Une action ou un choix refusés en route (500) ont pu être faits en partie : on regarde d'abord.
+	if (statut >= 500) return sorte === 'lecture' ? ['reessayer', 'aide'] : ['mettreAJour', 'aide'];
+	if (['invalide', 'inconnu', 'methode', 'trop_long'].includes(code)) return ['mettreAJour'];
+	return [];
 }
 
 function sessionFinie(refus) {
@@ -359,10 +530,13 @@ function sessionPerimee() {
 		|| maintenant - session.debut > session.dureeMax * 1000;
 }
 
-// Ferme la session dans la page. raison : 'expiree' ou 'terminee'. La fiche ouverte reste là, sauf une
-// fiche « secret » (QR code de connexion d'un téléphone), fermée.
+// Ferme la session dans la page. raison : 'expiree', 'terminee' ou 'action' (une action ou un choix
+// refusés parce que la session était finie : rien n'a été fait). La fiche ouverte reste là, sauf une
+// fiche « secret » (QR code de connexion d'un téléphone), fermée. Une grosse action qui attendait son
+// compte à rebours est annulée.
 function finirSession(raison) {
 	if (!session.jeton) return;
+	if (enAttente) enAttente.finir(false, TEXTES.annuleSession);
 	session.jeton = null;
 	page.vue = null;
 	page.changement = null;
@@ -370,6 +544,10 @@ function finirSession(raison) {
 	page.minuterieChangement = 0;
 	page.messages.clear();
 	page.occupes.clear();
+	page.reussites.clear();
+	page.cartesVues.clear();
+	page.rubriqueDessinee = '';
+	page.aide = false;
 	fermerFichier();
 	// Plus rien des personnes dans la page.
 	for (const id of ['rubriques-liste', 'rubrique-cartes', 'a-faire-liste']) $(id).replaceChildren();
@@ -377,6 +555,7 @@ function finirSession(raison) {
 	$('rubrique-texte').textContent = '';
 	$('rubrique').hidden = true;
 	$('a-faire').hidden = true;
+	$('tout-va-bien').hidden = true;
 	$('vue-erreur').hidden = true;
 	$('travail-message').hidden = true;
 	// La phrase de fin d'un travail n'est donnée qu'avec le mot de passe : elle peut citer un prénom.
@@ -389,7 +568,7 @@ function finirSession(raison) {
 	if ($('fenetre').open) $('fenetre').close();
 	// Un QR code de connexion vaut un mot de passe : il ne reste pas à l'écran sans session.
 	if (page.ficheOuverte && page.ficheSecrete) fermerFiche();
-	const raisonTexte = raison === 'terminee' ? TEXTES.terminee : TEXTES.expiree;
+	const raisonTexte = { terminee: TEXTES.terminee, action: TEXTES.expireeAction }[raison] || TEXTES.expiree;
 	$('mot-raison').textContent = raisonTexte;
 	$('mot-raison').hidden = false;
 	document.title = 'Gérer ma HAKO';
@@ -417,12 +596,15 @@ async function terminer() {
 		demanderFicheGardee();
 		return;
 	}
-	await fermerSessionSurLaHako();
+	// Une action qui attendait son compte à rebours est annulée avant tout ; une demande déjà partie
+	// n'est pas coupée en route : la session finit alors seule (10 minutes sans geste).
+	if (enAttente) enAttente.finir(false);
+	if (page.envois === 0) await fermerSessionSurLaHako();
 	finirSession('terminee');
 }
 
 function verifierSession() {
-	if (session.jeton && sessionPerimee()) {
+	if (session.jeton && sessionPerimee() && page.envois === 0) {
 		fermerSessionSurLaHako();
 		finirSession('expiree');
 	}
@@ -452,6 +634,7 @@ async function lireVue(options = {}) {
 		}
 		if (auto) return false;
 		$('vue-erreur-texte').textContent = phraseRefus(refus);
+		if ($('vue-erreur').hidden) faireApparaitre($('vue-erreur'));
 		$('vue-erreur').hidden = false;
 		return false;
 	}
@@ -583,6 +766,8 @@ function dessinerAFaire(cartes, rubriques) {
 		.filter((c) => texte(c.titre))
 		.sort((a, b) => (RANGS[b.niveau] || 0) - (RANGS[a.niveau] || 0));
 	$('a-faire').hidden = triees.length === 0;
+	// Rien à faire : une phrase calme plutôt qu'un vide (et la place de la mascotte).
+	$('tout-va-bien').hidden = triees.length > 0 || rubriques.length === 0;
 	$('a-faire-liste').replaceChildren(...triees.map((carte) => {
 		const li = element('li', 'a-faire-carte');
 		const titreId = nouvelId('af');
@@ -613,8 +798,16 @@ function dessinerListe(rubriques, ouverte) {
 		const lien = element('a', 'rubrique-lien');
 		lien.href = `#${encodeURIComponent(rubrique.id)}`;
 		lien.dataset.rubrique = rubrique.id;
-		if (ouverte && ouverte.id === rubrique.id) lien.setAttribute('aria-current', 'page');
-		lien.append(element('span', 'rubrique-lien-titre', rubrique.titre));
+		const active = Boolean(ouverte && ouverte.id === rubrique.id);
+		if (active) lien.setAttribute('aria-current', 'page');
+		// Seule la rubrique ouverte a son icône pleine.
+		const tete = element('span', 'rubrique-lien-tete');
+		if (ICONES_RUBRIQUES[rubrique.id]) tete.append(icone(ICONES_RUBRIQUES[rubrique.id], active));
+		tete.append(element('span', 'rubrique-lien-titre', rubrique.titre));
+		lien.append(tete);
+		const fleche = icone('chevron-right');
+		fleche.classList.add('rubrique-lien-fleche');
+		lien.append(fleche);
 		if (rubrique.texte) lien.append(element('span', 'rubrique-lien-texte', rubrique.texte));
 		const etat = etatDeRubrique(rubrique);
 		if (etat) {
@@ -648,7 +841,17 @@ function dessinerRubrique(rubrique) {
 	$('rubrique-titre').textContent = rubrique.titre;
 	$('rubrique-texte').textContent = rubrique.texte;
 	$('rubrique-texte').hidden = !rubrique.texte;
-	conteneur.replaceChildren(...rubrique.cartes.map(dessinerCarte));
+	const cartes = rubrique.cartes.map(dessinerCarte);
+	// Une carte arrivée seule dans la rubrique déjà ouverte (disque branché, travail fini) apparaît en
+	// fondu ; au premier dessin et au changement de rubrique, rien ne bouge.
+	const memeRubrique = page.rubriqueDessinee === rubrique.id;
+	rubrique.cartes.forEach((carte, rang) => {
+		const cle = `${rubrique.id}|${carte.id}`;
+		if (memeRubrique && !page.cartesVues.has(cle)) cartes[rang].classList.add('apparait');
+		page.cartesVues.add(cle);
+	});
+	page.rubriqueDessinee = rubrique.id;
+	conteneur.replaceChildren(...cartes);
 	for (const champ of conteneur.querySelectorAll('[data-cle]')) {
 		if (tapes.has(champ.dataset.cle) && champ.matches('input[type="text"], select')) {
 			const valeur = tapes.get(champ.dataset.cle);
@@ -667,6 +870,14 @@ function dessinerRubrique(rubrique) {
 // Le bouton ou le champ qui avait le focus a disparu (carte finie, travail lancé) : le focus va à la
 // réponse de sa carte, sinon à la réponse en tête de la rubrique, sinon au titre de la rubrique.
 function focusSansControle(cleActive) {
+	if (cleActive.startsWith('remede|')) {
+		const cleReponse = cleActive.split('|').slice(1, -1).join('|');
+		const zone = [...$('rubrique-cartes').querySelectorAll('[data-zone]')]
+			.find((z) => z.dataset.zone === cleReponse && !z.hidden);
+		if (zone) zone.focus();
+		else $('rubrique-titre').focus();
+		return;
+	}
 	const [sorte, carteId, , elementId] = cleActive.split('|');
 	const cleReponse = sorte !== 'choix' && elementId
 		? cleZone('element', carteId, elementId)
@@ -685,7 +896,7 @@ function cleZone(...morceaux) {
 }
 
 function zoneMessage(cle) {
-	const zone = element('p', 'message');
+	const zone = element('div', 'message');
 	zone.dataset.zone = cle;
 	zone.tabIndex = -1;
 	zone.hidden = true;
@@ -801,30 +1012,65 @@ async function changerChoix(carte, choix, entree, mot, voulu) {
 	if (page.occupes.has(cle)) return;
 	page.occupes.add(cle);
 	entree.setAttribute('aria-disabled', 'true');
-	const minuterie = setTimeout(() => ecrireMessage(cle, TEXTES.attente, 'attente', false), 700);
+	page.messages.delete(cle);
+	afficherMessages();
+	const attente = montrerAttente(cle);
+	const jeton = session.jeton;
 	try {
 		const reponse = await appeler('POST', 'choix', { carte: carte.id, choix: choix.id, valeur: voulu });
-		clearTimeout(minuterie);
+		attente.arreter();
 		entree.checked = voulu;
 		mot.textContent = voulu ? TEXTES.oui : TEXTES.non;
 		ecrireMessage(cle, texte(reponse.message) || TEXTES.fait, 'ok', true);
 		await lireVue();
 	} catch (refus) {
-		clearTimeout(minuterie);
-		refuse(cle, refus);
+		attente.arreter();
+		if (session.jeton !== jeton && !sessionFinie(refus)) return;   // session finie entre-temps
+		// « Réessayer » renvoie le même souhait, sur l'interrupteur redessiné entre-temps.
+		refuse(cle, refus, 'choix', () => {
+			const vivant = controleDe(cle);
+			if (vivant) vivant.focus({ preventScroll: true });
+			if (vivant) changerChoix(carte, choix, vivant, vivant.closest('.choix-ligne').querySelector('.interrupteur-etat'), voulu);
+		});
 	} finally {
 		page.occupes.delete(cle);
 		if (entree.isConnected) entree.removeAttribute('aria-disabled');
 	}
 }
 
-// Une demande refusée : fin de session, ou la phrase sous la carte ; une page plus à jour se relit.
-function refuse(cle, refus) {
+// « La HAKO s'en occupe… » si la réponse tarde, puis « C'est plus long que d'habitude » : la personne
+// voit que sa demande avance. arreter() les retire (la réponse remplace le message).
+function montrerAttente(cle) {
+	const jeton = session.jeton;
+	const ecrire = (phrase, dire) => {
+		if (session.jeton === jeton) ecrireMessage(cle, phrase, 'attente', dire);
+	};
+	const courte = setTimeout(() => ecrire(TEXTES.attente, false), ATTENTE_MONTREE);
+	const longue = setTimeout(() => ecrire(TEXTES.attenteLongue, true), ATTENTE_LONGUE);
+	return {
+		arreter() {
+			clearTimeout(courte);
+			clearTimeout(longue);
+		},
+	};
+}
+
+// Le bouton, le champ ou l'interrupteur qui porte cette clé (data-cle) dans la rubrique dessinée.
+function controleDe(cle) {
+	return [...$('rubrique-cartes').querySelectorAll('[data-cle]')].find((n) => n.dataset.cle === cle) || null;
+}
+
+// Une demande refusée : fin de session, ou la phrase sous la carte avec ce qu'on peut faire (remedes) ;
+// une page plus à jour se relit. refaire : la même demande, pour « Réessayer ».
+function refuse(cle, refus, sorte = 'action', refaire = null) {
 	if (sessionFinie(refus)) {
-		finirSession('expiree');
+		finirSession('action');
 		return;
 	}
-	ecrireMessage(cle, phraseRefus(refus), 'erreur', true);
+	ecrireMessage(cle, phraseRefus(refus, sorte === 'action'), 'erreur', true, remedes(refus, sorte), refaire);
+	// « La HAKO termine d’abord un travail » : effacé quand ce travail finit (dessinerFin).
+	if (refus instanceof Refus && refus.code === 'occupe') page.messages.get(cle).occupe = true;
+	if (sorte === 'action' && !(refus instanceof Refus && refus.code === 'perime')) vibrer('erreur');
 	if (refus instanceof Refus && refus.code === 'perime') lireVue();
 }
 
@@ -854,8 +1100,31 @@ function boutonAction(carte, objetListe, action, type) {
 		bouton.append(element('span', 'pour-lecteur', ` ${objetTitre}`));
 	}
 	bouton.dataset.cle = cleZone('action', carte.id, action.id, objetListe ? objetListe.id : '');
+	// Une action faite il y a peu : le bouton redessiné garde sa coche.
+	const faite = page.reussites.get(bouton.dataset.cle);
+	if (faite && Date.now() - faite < REUSSITE) marquerReussite(bouton);
 	if (type === 'button') bouton.addEventListener('click', () => agir(carte, objetListe, action, {}, bouton));
 	return bouton;
+}
+
+// La coche sur le bouton d'une action faite, le temps de la voir (REUSSITE).
+function marquerReussite(bouton) {
+	if (!bouton || bouton.classList.contains('reussi')) return;
+	bouton.classList.add('reussi');
+	bouton.prepend(icone('check'));
+}
+
+function reussir(cleBouton) {
+	page.reussites.set(cleBouton, Date.now());
+	marquerReussite(controleDe(cleBouton));
+	setTimeout(() => {
+		page.reussites.delete(cleBouton);
+		const bouton = controleDe(cleBouton);
+		if (!bouton || !bouton.classList.contains('reussi')) return;
+		bouton.classList.remove('reussi');
+		const coche = bouton.querySelector('.icone');
+		if (coche) coche.remove();
+	}, REUSSITE);
 }
 
 function formulaireAction(carte, objetListe, action, champs) {
@@ -912,54 +1181,83 @@ function formulaireAction(carte, objetListe, action, champs) {
 	return formulaire;
 }
 
-async function agir(carte, objetListe, action, champs, declencheur) {
+// confirmee : la personne a déjà confirmé (« Réessayer » après un refus) ; la fenêtre ne revient pas,
+// le compte à rebours d'une grosse action, si.
+async function agir(carte, objetListe, action, champs, declencheur, confirmee = false) {
 	const cle = objetListe ? cleZone('element', carte.id, objetListe.id) : cleZone('carte', carte.id);
 	if (page.occupes.has(cle)) return;
 	const demande = objet(action.confirmer);
-	if (demande && !(await confirmer(action, demande, declencheur))) return;
+	if (demande && !confirmee && !(await confirmer(action, demande, declencheur))) return;
+	if (page.occupes.has(cle) || !session.jeton) return;
 	page.occupes.add(cle);
-	declencheur.setAttribute('aria-disabled', 'true');
-	const minuterie = setTimeout(() => ecrireMessage(cle, TEXTES.attente, 'attente', false), 700);
+	const cleBouton = declencheur.dataset.cle;
+	occuper(declencheur, true);
+	page.messages.delete(cle);
+	afficherMessages();
 	try {
-		const reponse = await appeler('POST', 'agir', {
-			carte: carte.id,
-			action: action.id,
-			element: objetListe ? objetListe.id : null,
-			champs,
-		});
-		clearTimeout(minuterie);
+		// Une grosse action part après le compte à rebours ; annulée, rien n'est envoyé.
+		const quoi = texte(action.annulable);
+		if (quoi && !(await decompter(quoi, cleBouton))) return;
+		const attente = montrerAttente(cle);
+		const jeton = session.jeton;
+		let reponse;
+		try {
+			reponse = await appeler('POST', 'agir', {
+				carte: carte.id,
+				action: action.id,
+				element: objetListe ? objetListe.id : null,
+				champs,
+			});
+		} catch (refus) {
+			attente.arreter();
+			if (session.jeton !== jeton && !sessionFinie(refus)) return;   // session finie entre-temps
+			// « Réessayer » : la même demande, sur le bouton redessiné entre-temps, sans redemander.
+			refuse(cle, refus, 'action', () => {
+				const vivant = controleDe(cleBouton);
+				if (!vivant) return;
+				vivant.focus({ preventScroll: true });
+				agir(carte, objetListe, action, champs, vivant, true);
+			});
+			return;
+		}
+		attente.arreter();
+		// Ce qui suit dessine la réponse : une erreur ici ne doit jamais faire renvoyer l'action.
 		// Fait : les champs tapés pour cette action repartent vides (un prénom ajouté, un nom…).
-		if (declencheur.form) {
-			for (const champ of declencheur.form.querySelectorAll('input[type="text"]')) champ.value = '';
+		const bouton = declencheur.isConnected ? declencheur : controleDe(cleBouton);
+		if (bouton && bouton.form) {
+			for (const champ of bouton.form.querySelectorAll('input[type="text"]')) champ.value = '';
 		}
 		const fiche = objet(reponse.fiche);
 		const fichier = fichierRecu(reponse.telecharger);
 		ecrireMessage(cle, texte(reponse.message) || TEXTES.fait, 'ok', !fiche);
+		vibrer('ok');
 		// La fiche et le fichier d'abord : ils ne doivent jamais dépendre de la suite.
 		if (fichier) montrerFichier(fichier);
 		if (fiche) ouvrirFiche(fiche, declencheur);
 		// « Débrancher » fait : une fin « Ne débranchez pas encore » affichée est relue (elle disparaît).
 		if (reponse.travail || (action.id === 'debrancher' && suivi.finAffichee)) lireTravail();
+		reussir(cleBouton);
 		await lireVue();
 		if (fiche && page.ficheOuverte) $('fiche-titre').focus();
 		else if (fichier && !$('fichier').hidden) $('fichier-titre').focus();
-	} catch (refus) {
-		clearTimeout(minuterie);
-		refuse(cle, refus);
 	} finally {
 		page.occupes.delete(cle);
-		if (declencheur.isConnected) declencheur.removeAttribute('aria-disabled');
+		occuper(declencheur, false);
+		occuper(controleDe(cleBouton), false);
 	}
 }
 
 // Écrit une réponse sous sa carte (ou en tête de la rubrique si la carte a disparu) et la garde.
-function ecrireMessage(cle, phrase, sorte, dire) {
-	page.messages.set(cle, { texte: phrase, sorte });
+// liste : ce que la personne peut faire (remedes) ; refaire : la demande à renvoyer pour « Réessayer ».
+function ecrireMessage(cle, phrase, sorte, dire, liste = [], refaire = null) {
+	page.messages.set(cle, { cle, texte: phrase, sorte, remedes: liste, refaire, vu: false });
 	afficherMessages();
 	if (dire) annoncer(sorte === 'erreur' ? TEXTES.erreur + phrase : phrase);
 }
 
 function afficherMessages() {
+	const actif = document.activeElement;
+	const cleActive = actif && actif.dataset && (actif.dataset.cle || '').startsWith('remede|') ? actif.dataset.cle : '';
 	const zones = new Map();
 	for (const zone of $('rubrique-cartes').querySelectorAll('[data-zone]')) zones.set(zone.dataset.zone, zone);
 	const orphelins = [];
@@ -972,14 +1270,115 @@ function afficherMessages() {
 	const tete = $('rubrique-message');
 	tete.hidden = true;
 	if (orphelins.length) remplirMessage(tete, orphelins[orphelins.length - 1]);
+	if (cleActive && document.activeElement !== actif) {
+		const cible = [...document.querySelectorAll('.message-boutons [data-cle]')].find((b) => b.dataset.cle === cleActive);
+		if (cible) cible.focus({ preventScroll: true });
+	}
 }
 
+// Une réponse : son icône, sa phrase, puis ce que la personne peut faire (boutons). Elle apparaît en
+// fondu la première fois seulement : redessinée (relecture de la vue), elle ne bouge plus.
 function remplirMessage(zone, message) {
 	zone.className = `message${message.sorte === 'ok' ? '' : ` ${message.sorte}`}`;
+	if (!message.vu) {
+		message.vu = true;
+		faireApparaitre(zone);
+	}
 	zone.replaceChildren();
-	if (message.sorte === 'erreur') zone.append(element('span', 'pour-lecteur', TEXTES.erreur));
-	zone.append(message.texte);
+	const ligne = element('p', 'message-texte');
+	ligne.append(icone(ICONES_MESSAGES[message.sorte] || ICONES_MESSAGES.ok));
+	const phrase = element('span', '');
+	if (message.sorte === 'erreur') phrase.append(element('span', 'pour-lecteur', TEXTES.erreur));
+	phrase.append(message.texte);
+	ligne.append(phrase);
+	zone.append(ligne);
+	const boutons = boutonsRemedes(message);
+	if (boutons) zone.append(boutons);
 	zone.hidden = false;
+}
+
+function petitBouton(nom, libelle, quand, cle = '') {
+	const bouton = element('button', 'btn ghost petit');
+	bouton.type = 'button';
+	if (cle) bouton.dataset.cle = cle;
+	bouton.append(icone(nom), libelle);
+	bouton.addEventListener('click', () => quand(bouton));
+	return bouton;
+}
+
+// Les boutons sous un refus (remedes). « Demander de l'aide » mène à la carte du rapport quand la
+// vue en a une ; sinon, « Nous écrire » (le site HAKO).
+function boutonsRemedes(message) {
+	const liste = Array.isArray(message.remedes) ? message.remedes : [];
+	const rangee = element('div', 'row message-boutons');
+	const cle = (nom) => `remede|${message.cle}|${nom}`;
+	// Sous la carte du rapport, « Demander de l'aide » renverrait au geste qui vient de rater.
+	const surLeRapport = message.cle === cleZone('carte', CARTE_RAPPORT);
+	for (const remede of liste) {
+		if (remede === 'reessayer' && message.refaire) {
+			rangee.append(petitBouton('arrow-path', TEXTES.reessayer, () => {
+				page.messages.delete(message.cle);
+				afficherMessages();
+				message.refaire();
+			}, cle(remede)));
+		} else if (remede === 'mettreAJour') {
+			rangee.append(petitBouton('arrow-path', TEXTES.mettreAJour, (bouton) => mettreAJour(message, bouton),
+				cle(remede)));
+		} else if (remede === 'aide' && !surLeRapport && rubriqueDuRapport()) {
+			rangee.append(petitBouton('lifebuoy', TEXTES.demanderAide, () => demanderAide(), cle(remede)));
+		} else if (remede === 'aide') {
+			const lien = element('a', 'btn ghost petit');
+			lien.href = ADRESSE_CONTACT;
+			lien.append(icone('lifebuoy'), TEXTES.nousEcrire);
+			rangee.append(lien);
+		}
+	}
+	return rangee.childElementCount ? rangee : null;
+}
+
+// « Mettre la page à jour » : la vue relue montre où en est la HAKO (une action peut-être faite).
+async function mettreAJour(message, bouton) {
+	if (bouton.getAttribute('aria-busy') === 'true') return;
+	occuper(bouton, true);
+	const travail = message.cle === CARTE_TRAVAIL;
+	if (travail) lireTravail();
+	const relue = await lireVue();
+	occuper(bouton, false);
+	if (relue && travail && !$('travail-message').hidden) {
+		remplirMessage($('travail-message'), { cle: CARTE_TRAVAIL, texte: TEXTES.aJour, sorte: 'info' });
+		annoncer(TEXTES.aJour);
+	} else if (relue && page.messages.get(message.cle) === message) {
+		ecrireMessage(message.cle, TEXTES.aJour, 'info', true);
+	}
+}
+
+// La rubrique qui a la carte du rapport pour notre équipe (Ma HAKO), ou null.
+function rubriqueDuRapport() {
+	if (!page.vue) return null;
+	return rubriquesDe(page.vue).find((r) => r.cartes.some((c) => c.id === CARTE_RAPPORT)) || null;
+}
+
+// « Demander de l'aide » : la rubrique du rapport s'ouvre, la carte dit quoi faire, le focus va sur
+// son bouton. Depuis une autre rubrique, c'est fait au dessin qui suit le changement d'adresse.
+function demanderAide() {
+	const rubrique = rubriqueDuRapport();
+	if (!rubrique) return;
+	page.aide = true;
+	if (idDemande() === rubrique.id && $('rubrique').dataset.rubrique === rubrique.id) montrerAide();
+	else location.hash = encodeURIComponent(rubrique.id);
+}
+
+function montrerAide() {
+	if (!page.aide) return;
+	page.aide = false;
+	const cle = cleZone('carte', CARTE_RAPPORT);
+	ecrireMessage(cle, TEXTES.aideRapport, 'info', true);
+	const zone = [...$('rubrique-cartes').querySelectorAll('[data-zone]')].find((z) => z.dataset.zone === cle);
+	const carte = zone ? zone.closest('.carte') : null;
+	if (!carte) return;
+	carte.scrollIntoView({ block: 'start', behavior: mouvementReduit.matches ? 'auto' : 'smooth' });
+	const bouton = carte.querySelector('button');
+	if (bouton) bouton.focus({ preventScroll: true });
 }
 
 // --- Un fichier à enregistrer (« telecharger » d'une action) ---
@@ -1294,6 +1693,14 @@ function dessinerFin(dernier) {
 	suivi.consigne = consigneConnue(dernier.debrancher);
 	suivi.fin = cleFin(dernier);
 	const avaitFocus = bande.contains(document.activeElement);
+	let occupes = 0;
+	for (const [cle, message] of page.messages) {
+		if (message.occupe) {
+			page.messages.delete(cle);
+			occupes += 1;
+		}
+	}
+	if (occupes) afficherMessages();
 	bande.hidden = false;
 	bande.classList.toggle('travail-fini', resultat === 'fini');
 	bande.classList.toggle('travail-rate', resultat === 'rate');
@@ -1378,18 +1785,21 @@ async function lireTravail() {
 	if (avant && session.jeton) await lireVue();
 }
 
-async function arreterTravail() {
+// confirmee : « Réessayer » sous un refus, sans redemander.
+async function arreterTravail(confirmee = false) {
 	const bouton = $('travail-arreter');
 	if (page.occupes.has(CARTE_TRAVAIL)) return;
 	const action = { id: 'arreter', libelle: TEXTES.arreter.libelle, style: 'normal' };
 	const demande = {
 		titre: TEXTES.arreter.titre, texte: TEXTES.arreter.texte(suivi.titre), bouton: TEXTES.arreter.bouton,
 	};
-	if (!(await confirmer(action, demande, bouton))) return;
+	if (!confirmee && !(await confirmer(action, demande, bouton))) return;
+	if (page.occupes.has(CARTE_TRAVAIL) || !session.jeton) return;
 	page.occupes.add(CARTE_TRAVAIL);
-	bouton.setAttribute('aria-disabled', 'true');
+	occuper(bouton, true);
 	const message = $('travail-message');
 	try {
+		// Arrêter est le côté sûr (ce qui est fait reste fait), déjà confirmé : pas de compte à rebours.
 		const corps = { carte: CARTE_TRAVAIL, action: 'arreter', element: null, champs: {} };
 		const reponse = await appeler('POST', 'agir', corps);
 		remplirMessage(message, { texte: texte(reponse.message) || TEXTES.fait, sorte: 'ok' });
@@ -1397,16 +1807,102 @@ async function arreterTravail() {
 		message.focus();
 	} catch (refus) {
 		if (sessionFinie(refus)) {
-			finirSession('expiree');
+			finirSession('action');
 		} else {
-			remplirMessage(message, { texte: phraseRefus(refus), sorte: 'erreur' });
+			// « Mettre la page à jour » relit le travail : il est peut-être déjà arrêté.
+			remplirMessage(message, { cle: CARTE_TRAVAIL, texte: phraseRefus(refus, true), sorte: 'erreur',
+				remedes: remedes(refus, 'action'), refaire: () => arreterTravail(true) });
 			annoncer(message.textContent);
+			vibrer('erreur');
 		}
 	} finally {
 		page.occupes.delete(CARTE_TRAVAIL);
-		bouton.removeAttribute('aria-disabled');
+		occuper(bouton, false);
 	}
 	lireTravail();
+}
+
+// --- « Annuler » : une grosse action part après un compte à rebours ---
+
+// Montre la bande #annuler pendant DECOMPTE secondes. Rend vrai quand le compte va au bout (l'action
+// part), faux si la personne a annulé, si la session a fini, ou si la page a été cachée ou quittée :
+// la réponse (un mot de passe nouveau, par exemple) ne pourrait plus être montrée. Une autre action en
+// attente part tout de suite : une seule à la fois. Le focus va sur « Annuler » (le clavier et les
+// lecteurs d'écran l'atteignent dans les 5 s), puis revient au bouton de l'action (cleBouton).
+let tourAnnuler = 0;              // chaque compte à rebours a son numéro : « Annulé » cache la bande du sien seulement
+
+function decompter(quoi, cleBouton = '') {
+	if (enAttente) enAttente.finir(true);
+	tourAnnuler += 1;
+	const tour = tourAnnuler;
+	const bande = $('annuler');
+	const texteBande = $('annuler-texte');
+	const annuler = $('annuler-bouton');
+	return new Promise((resoudre) => {
+		let reste = DECOMPTE;
+		let minuterie = 0;
+		const attente = {
+			finir(partir, phrase = TEXTES.annule) {
+				if (enAttente !== attente) return;
+				enAttente = null;
+				clearInterval(minuterie);
+				// Le focus quitte « Annuler » avant qu'il disparaisse : il revient au bouton de l'action.
+				if (document.activeElement === annuler || document.activeElement === document.body) {
+					const retour = cleBouton ? controleDe(cleBouton) : null;
+					if (retour) retour.focus({ preventScroll: true });
+					else annuler.blur();
+				}
+				if (partir) {
+					bande.hidden = true;
+				} else {
+					bande.classList.add('annuler-fait');
+					texteBande.replaceChildren(icone('arrow-uturn-left'), phrase);
+					annuler.hidden = true;
+					annoncer(phrase);
+					setTimeout(() => {
+						if (tour === tourAnnuler) bande.hidden = true;
+					}, ANNULE_MONTRE);
+				}
+				resoudre(partir);
+			},
+		};
+		enAttente = attente;
+		const ecrire = () => texteBande.replaceChildren(icone('clock'), TEXTES.decompte(quoi, reste));
+		bande.classList.remove('annuler-fait');
+		annuler.hidden = false;
+		ecrire();
+		bande.hidden = false;
+		faireApparaitre(bande);
+		faireApparaitre($('annuler-barre'));
+		annuler.focus({ preventScroll: true });
+		annoncer(TEXTES.decompteLu(quoi, DECOMPTE));
+		minuterie = setInterval(() => {
+			reste -= 1;
+			if (reste <= 0) attente.finir(true);
+			else ecrire();
+		}, 1000);
+	});
+}
+
+function annulerAttente() {
+	if (enAttente) enAttente.finir(false);
+}
+
+async function reessayerVue() {
+	const bouton = $('vue-reessayer');
+	if (bouton.getAttribute('aria-busy') === 'true') return;
+	occuper(bouton, true);
+	try {
+		await lireVue();
+	} finally {
+		occuper(bouton, false);
+	}
+	if (!$('vue-erreur').hidden) {
+		faireApparaitre($('vue-erreur'));
+		$('vue-erreur-texte').focus();
+	} else if (document.activeElement === bouton || document.activeElement === document.body) {
+		$('titre-page').focus();
+	}
 }
 
 function fermerFinTravail() {
@@ -1425,8 +1921,13 @@ function changerRubrique() {
 	page.messages.clear();
 	fermerFichier();
 	dessinerGestion();
+	if ($('rubrique').dataset.rubrique !== avant) faireApparaitre($('rubrique'));
 	window.scrollTo(0, 0);
 	if (page.ficheOuverte) return;
+	if (page.aide) {
+		montrerAide();
+		return;
+	}
 	const lien = [...document.querySelectorAll('.rubrique-lien')].find((a) => a.dataset.rubrique === avant);
 	if ($('rubrique').hidden && lien) lien.focus();
 	else focusEcran();
@@ -1441,7 +1942,12 @@ function demarrer() {
 		$('mot').type = $('mot-afficher').checked ? 'text' : 'password';
 	});
 	$('terminer').addEventListener('click', terminer);
-	$('vue-reessayer').addEventListener('click', () => lireVue());
+	$('vue-reessayer').addEventListener('click', reessayerVue);
+	$('annuler-bouton').addEventListener('click', annulerAttente);
+	// Échap annule aussi le compte à rebours (sauf dans une fenêtre de confirmation, qu'il ferme).
+	document.addEventListener('keydown', (evenement) => {
+		if (evenement.key === 'Escape' && enAttente && !$('fenetre').open) annulerAttente();
+	});
 	$('fiche-imprimer').addEventListener('click', () => window.print());
 	$('fiche-fermer').addEventListener('click', fermerFiche);
 	$('fiche-gardee').addEventListener('change', () => $('fiche-erreur').replaceChildren());
@@ -1451,7 +1957,7 @@ function demarrer() {
 		fermerFichier();
 		focusEcran();
 	});
-	$('travail-arreter').addEventListener('click', arreterTravail);
+	$('travail-arreter').addEventListener('click', () => arreterTravail());
 	$('travail-fermer').addEventListener('click', fermerFinTravail);
 	$('fenetre-formulaire').addEventListener('submit', validerFenetre);
 	$('fenetre-non').addEventListener('click', () => $('fenetre').close('non'));
@@ -1461,8 +1967,11 @@ function demarrer() {
 	window.addEventListener('hashchange', changerRubrique);
 	grandEcran.addEventListener('change', () => dessinerGestion());
 	// Au retour sur la page (téléphone sorti de veille, onglet rouvert) : tout est relu tout de suite.
+	// Page cachée (téléphone en veille, autre application) pendant un compte à rebours : l'action est
+	// annulée ; la personne le lit en revenant.
 	document.addEventListener('visibilitychange', () => {
 		programmerChangement();
+		if (document.hidden && enAttente) enAttente.finir(false, TEXTES.annuleQuittee);
 		if (document.hidden) return;
 		lireTravail();
 		if (!session.jeton) return;
@@ -1473,8 +1982,13 @@ function demarrer() {
 	window.addEventListener('beforeunload', (evenement) => {
 		if (ficheAGarder()) evenement.preventDefault();
 	});
-	// Quitter la page ferme la session : le jeton disparaît avec elle de toute façon.
-	window.addEventListener('pagehide', () => fermerSessionSurLaHako(true));
+	// Quitter la page annule l'action qui attendait son compte à rebours, et ferme la session : le jeton
+	// disparaît avec la page de toute façon. Sauf sous une demande partie et pas encore répondue :
+	// fermée la première, la session la couperait en route ; elle finit seule (10 minutes sans geste).
+	window.addEventListener('pagehide', () => {
+		if (enAttente) enAttente.finir(false, TEXTES.annuleQuittee);
+		if (page.envois === 0) fermerSessionSurLaHako(true);
+	});
 	setInterval(verifierSession, VERIFICATION_SESSION);
 	montrerEcrans();
 	lireTravail();

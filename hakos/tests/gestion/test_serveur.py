@@ -552,6 +552,36 @@ class CartesAbimees(Api):
         self.assertNotIn('/run/hakos-disques', ' '.join(self.lignes))
 
 
+class ModuleLent:
+    """Attend, dans cartes(), qu'un autre module soit lu en même temps (barrière à deux) : lus l'un
+    après l'autre, les deux attendraient en vain et seraient « en panne »."""
+
+    def __init__(self, nom, barriere, ordre):
+        self.NOM = nom
+        self.barriere = barriere
+        self.ordre = ordre
+
+    def cartes(self, ctx):
+        self.barriere.wait()
+        return [{'id': self.NOM, 'rubrique': 'personnes', 'ordre': self.ordre, 'titre': self.NOM}]
+
+    def agir(self, ctx, carte, action, element, champs):
+        return {}
+
+
+class LectureEnMemeTemps(Api):
+    def modules(self):
+        barriere = threading.Barrier(2, timeout=3)
+        return (ModuleLent('second', barriere, 20), ModuleLent('premier', barriere, 10))
+
+    def test_les_modules_sont_lus_en_meme_temps_et_les_cartes_restent_en_ordre(self):
+        statut, vue = self.appel('GET', 'vue', jeton=self.ouvrir())
+        self.assertEqual(statut, 200)
+        personnes, = vue['rubriques']
+        self.assertEqual([c['id'] for c in personnes['cartes']], ['premier', 'second'])
+        self.assertFalse([ligne for ligne in self.lignes if 'en panne' in ligne])
+
+
 class ArretPendantLaVeille(Api):
     def modules(self):
         self.nuit = ModuleNuit()

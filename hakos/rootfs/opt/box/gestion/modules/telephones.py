@@ -86,7 +86,7 @@ MESSAGE_RATE = 'La HAKO n’a pas pu préparer le QR code. Réessayez dans un mo
 MESSAGE_DESSIN = 'La HAKO n’a pas pu dessiner le QR code. Rien n’a été changé. Réessayez dans un moment.'
 MESSAGE_DESSIN_RESTE = ('La HAKO n’a pas pu dessiner le QR code. Appuyez sur «\u00a0Déconnecter ses '
                         'téléphones\u00a0», puis réessayez dans un moment.')
-MESSAGE_INCONNU = 'La HAKO ne connaît pas cette demande.'
+MESSAGE_INCONNU = 'La HAKO ne connaît pas cette demande. Mettez la page à jour, puis recommencez.'
 
 _VERROU = threading.Lock()   # un geste à la fois ; le relevé le prend compte par compte
 _RELEVE = {'fil': False, 'essai': None}
@@ -282,7 +282,7 @@ def cartes(ctx):
         actions = [{'id': 'connecter', 'libelle': 'Connecter un téléphone', 'style': 'principal',
                     'confirmer': None, 'champs': []},
                    {'id': 'deconnecter', 'libelle': 'Déconnecter ses téléphones', 'style': 'danger',
-                    'champs': [],
+                    'champs': [], 'annulable': f'Déconnexion des téléphones de {libelle}',
                     'confirmer': {'titre': f'Déconnecter les téléphones de {libelle}',
                                   'bouton': 'Déconnecter',
                                   'texte': ('Les téléphones connectés par un QR code de la HAKO n’ouvriront '

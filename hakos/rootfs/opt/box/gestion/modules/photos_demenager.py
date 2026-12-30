@@ -76,7 +76,8 @@ MESSAGE_AUCUNE = 'La HAKO n’a trouvé aucune photo dans cet export.'
 MESSAGE_SANS_CLE = photos_import.MESSAGE_SANS_CLE
 PLEIN = ('La HAKO n’a plus de place pour les photos{e}: {fait} sur {total}. Celles qui sont rangées le '
          'restent. Faites de la place, puis recommencez{e}: la HAKO saute celles qu’elle a déjà.')
-MESSAGE_PLEINE = f'La HAKO n’a plus de place pour les photos{ESPACE}: rien n’a été rangé.'
+MESSAGE_PLEINE = (f'La HAKO n’a plus de place pour les photos{ESPACE}: rien n’a été rangé. Faites de la place, '
+                  'puis recommencez.')
 MESSAGE_ILLISIBLE = (f'La HAKO ne peut pas lire cet export{ESPACE}: ses fichiers sont peut-être abîmés. '
                      'Téléchargez-les à nouveau.')
 MESSAGE_PARTI = 'Rien n’a été rangé.'

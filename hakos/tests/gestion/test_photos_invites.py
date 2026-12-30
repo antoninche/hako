@@ -216,6 +216,7 @@ class Depots(Base):
         self.assertEqual(ouvert['texte'], '12\u00a0photos dans l’album.')
         self.assertEqual(ouvert['etat']['niveau'], 'ok')
         self.assertEqual([a['id'] for a in ouvert['actions']], ['qr', 'fermer'])
+        self.assertEqual(ouvert['actions'][1]['annulable'], 'Fermeture du dépôt «\u00a0Anniversaire de Léa\u00a0»')
         self.assertEqual(fini['etat']['niveau'], 'attente')
         self.assertEqual([a['id'] for a in fini['actions']], ['fermer'])
         self.assertEqual(carte['etat']['phrase'], '1\u00a0dépôt ouvert.')

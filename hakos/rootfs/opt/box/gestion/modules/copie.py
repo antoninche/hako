@@ -1381,11 +1381,13 @@ def _action_remettre(gens, vu):
                            'bouton': 'Remettre'}}]
 
 
-def _texte_connu(entree, branche, maintenant, copie_en_cours=False):
+def _texte_connu(entree, branche, maintenant, copie_en_cours=False, date_dans_la_carte=False):
+    """date_dans_la_carte : un seul disque, et l'état de la carte dit déjà sa dernière copie complète."""
     morceaux = ['Branché.' if branche else 'Pas branché.']
     if entree['complete']:
-        complete = quand(lire_date(entree['complete']), maintenant)
-        morceaux.append(f'Dernière copie complète{ESPACE}: {complete}.')
+        if not date_dans_la_carte:
+            complete = quand(lire_date(entree['complete']), maintenant)
+            morceaux.append(f'Dernière copie complète{ESPACE}: {complete}.')
     elif not entree['copie']:
         morceaux.append('Pas encore de copie.')
     if a_refaire(entree, copie_en_cours):
@@ -1402,6 +1404,7 @@ def _texte_connu(entree, branche, maintenant, copie_en_cours=False):
 
 def _actions_connu(ctx, entree, disque, gens):
     oublier = {'id': 'oublier', 'libelle': 'Ne plus utiliser ce disque', 'style': 'danger', 'champs': [],
+               'annulable': 'Retrait de ce disque de secours',
                'confirmer': {'titre': 'Ne plus utiliser ce disque',
                              'texte': ('Ce disque ne sera plus le disque de secours. La copie qu’il contient '
                                        'reste dessus, jusqu’à ce que vous l’effaciez.'),
@@ -1457,7 +1460,7 @@ def _element_branche(ctx, disque, gens, plein):
                                                     + SANS_PROTECTION),
                                           'bouton': 'Utiliser ce disque'}})
         actions.append({'id': 'preparer', 'libelle': 'Préparer ce disque', 'style': 'danger',
-                        'champs': [champ_nom],
+                        'champs': [champ_nom], 'annulable': 'Effacement du disque',
                         'confirmer': {'titre': 'Préparer ce disque',
                                       'texte': (f'Tout ce que contient ce disque sera effacé{ESPACE}: '
                                                 f'{contenu}. La HAKO y copiera ensuite vos photos, vos '
@@ -1496,20 +1499,23 @@ def cartes(ctx):
             inconnus.append(disque)
     liste = connus(ctx)        # une clé a pu changer
     gens = _gens_ou_rien(ctx) if branches else None
-    texte = TEXTE_CARTE
+    # Le texte de la rubrique dit déjà à quoi sert la copie : la carte ne le répète que sans disque.
+    texte = ''
     if not liste:
         conseil = _place_conseillee(ctx)
-        texte += (' Branchez un disque dur externe, qui se branche en USB'
-                  + (f', d’au moins {taille_lisible(conseil)}.' if conseil else '.'))
+        texte = (TEXTE_CARTE + ' Branchez un disque dur externe, qui se branche en USB'
+                 + (f', d’au moins {taille_lisible(conseil)}.' if conseil else '.'))
+    etat_carte = _etat_carte(liste, ctx)
+    seul = len(liste) == 1 and etat_carte['phrase'].startswith('Dernière copie complète')
     elements = [{'id': e['id'], 'titre': e['nom'], 'etat': None,
-                 'texte': _texte_connu(e, e['id'] in par_entree, maintenant, _copie_en_cours(ctx)),
+                 'texte': _texte_connu(e, e['id'] in par_entree, maintenant, _copie_en_cours(ctx), seul),
                  'actions': _actions_connu(ctx, e, par_entree.get(e['id']), gens)} for e in liste]
     lignes = []
     verifiees = [lire_date(e['verifie']) for e in liste if e['verifie']]
     if verifiees:
         lignes.append({'libelle': 'Copie vérifiée', 'valeur': quand(max(verifiees), maintenant)})
     carte = {'id': CARTE_DISQUES, 'rubrique': RUBRIQUE, 'ordre': 10, 'titre': 'Disque de secours',
-             'texte': texte, 'etat': _etat_carte(liste, ctx), 'lignes': lignes,
+             'texte': texte, 'etat': etat_carte, 'lignes': lignes,
              'choix': [{'id': 'nuit', 'titre': 'Copier chaque nuit sur le disque de secours',
                         'aide': ('Si le disque est branché, la HAKO copie ce qui a changé, vers 3 heures '
                                  'du matin.'),

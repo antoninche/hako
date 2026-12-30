@@ -151,6 +151,11 @@ h2 {
 	flex: none;
 }
 
+.app .app-icone {
+	width: 44px;
+	height: 44px;
+}
+
 section.block {
 	margin-bottom: 1.5rem;
 	padding: 1.75rem;
@@ -329,6 +334,77 @@ footer a {
 	cursor: progress;
 }
 
+/* Un bouton qui attend la réponse de la HAKO : un petit cercle tourne devant son texte, tout de suite
+   après le geste (sans mouvement si l'appareil le demande : le cercle reste). */
+.btn[aria-busy='true'] {
+	opacity: 0.8;
+}
+
+.btn[aria-busy='true']::before {
+	flex: none;
+	width: 1em;
+	height: 1em;
+	border: 2px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	content: '';
+	animation: tourne 0.8s linear infinite;
+}
+
+.btn[aria-busy='true'] > .icone {
+	display: none;
+}
+
+/* Icônes Heroicons (MIT, licences/heroicons-LICENSE.txt) : trait fin, couleur du texte. */
+.icone {
+	flex: none;
+	width: 1.25em;
+	height: 1.25em;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	vertical-align: -0.25em;
+}
+
+.icone.pleine {
+	fill: currentColor;
+	stroke: none;
+}
+
+/* Les boutons de la suite, sous un message ou une note : 44 px de haut aussi, moins larges. */
+.btn.petit {
+	padding: 0.5rem 0.95rem;
+}
+
+.note p {
+	margin: 0;
+}
+
+.note .note-boutons,
+#etat-reessayer {
+	margin-top: 0.75rem;
+}
+
+/* Une seule petite animation à la fois : ce qui arrive apparaît en fondu, de quelques pixels. */
+.apparait {
+	animation: apparait 0.22s ease-out;
+}
+
+@keyframes apparait {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+@keyframes tourne {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
 .row {
 	display: flex;
 	flex-wrap: wrap;
@@ -494,7 +570,9 @@ progress::-moz-progress-bar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	* {
+	*,
+	*::before,
+	*::after {
 		transition: none !important;
 		animation: none !important;
 	}

@@ -106,7 +106,8 @@ CONFIRMER = {'titre': 'Copier ces photos sur le disque{e}?'.format(e=ESPACE),
              'bouton': 'Copier'}
 MESSAGE_COMMENCE = f'La copie commence. Vous pouvez fermer cette page{ESPACE}: elle continue.'
 MESSAGE_RIEN = 'Il n’y a aucune photo à copier.'
-MESSAGE_PERIME = 'Ce que montre la page n’est plus à jour. Rechargez-la, puis recommencez.'
+MESSAGE_PERIME = ('La page n’était plus à jour. Elle vient de se mettre à jour\u00a0: regardez, puis '
+                  'recommencez si besoin.')
 MESSAGE_LISTE = 'La liste des photos ne se lit pas pour l’instant. Réessayez dans un moment.'
 MESSAGE_SECOURS = 'Ce disque est un disque de secours. La HAKO n’y copie que la copie de secours.'
 ARRET = 'La copie s’est arrêtée. {fait}. Les photos déjà copiées restent sur le disque.'

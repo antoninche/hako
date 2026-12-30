@@ -133,6 +133,8 @@ class Cadre(Base):
         carte, = photos_cadre.cartes(ctx)
         element, = carte['elements']
         self.assertEqual(element['texte'], 'Écran toujours allumé. 240\u00a0photos dans l’album.')
+        self.assertEqual([a.get('annulable') for a in element['actions']],
+                         [None, 'Coupure du cadre «\u00a0Vacances 2026\u00a0»'])
         self.immich.reponses[('GET', f'/api/shared-links/{ID_LIEN}')] = (200, {'id': ID_LIEN, 'key': CLE})
         reponse = photos_cadre.agir(ctx, 'photos_cadre', 'montrer', ID_LIEN, {}, lancer=QrEssai())
         self.assertEqual(reponse['fiche']['adresse'], 'http://hako-photos.local/cadre/#' + CLE + '&nuit=non')

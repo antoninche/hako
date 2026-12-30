@@ -179,13 +179,13 @@ class Fonctions(unittest.TestCase):
                 },
                 maintenant,
             ),
-            (f'Hier à 3{ESPACE}h{ESPACE}04', f'copie de secours finie, 1{ESPACE}204 fichiers.'),
+            (f'Hier à 3{ESPACE}h{ESPACE}04', f'Copie de secours finie, 1{ESPACE}204 fichiers.'),
         )
         self.assertEqual(
             boitier.phrase_historique(
                 {'date': '2026-12-28T09:00:00+01:00', 'mot': 'personne ajoutée', 'nombres': {}}, maintenant
             )[1],
-            'personne ajoutée.',
+            'Personne ajoutée.',
         )
         self.assertEqual(
             boitier.phrase_historique(
@@ -196,7 +196,7 @@ class Fonctions(unittest.TestCase):
                 },
                 maintenant,
             )[1],
-            f'disque de la HAKO : il s’use, 82{ESPACE}% d’usure, 1 photo.',
+            f'Disque de la HAKO : il s’use, 82{ESPACE}% d’usure, 1 photo.',
         )
         # Singulier, pluriel et accents des nombres que donnent les autres modules.
         self.assertEqual(
@@ -208,7 +208,28 @@ class Fonctions(unittest.TestCase):
                 },
                 maintenant,
             )[1],
-            'photos rangées depuis un disque, 12 photos, 3 déjà là, 1 erreur, 2 écarts.',
+            'Photos rangées depuis un disque, 12 photos, 3 déjà là, 1 erreur, 2 écarts.',
+        )
+        # Relu du journal, les nombres sont rangés par ordre alphabétique : le principal revient en tête,
+        # et « 0 déjà là » ne dit rien.
+        self.assertEqual(
+            boitier.phrase_historique(
+                {
+                    'date': '2026-12-28T09:00:00+01:00',
+                    'mot': 'fichiers recopiés depuis un disque',
+                    'nombres': {'deja_la': 0, 'fichiers': 3, 'octets': 22},
+                },
+                maintenant,
+            )[1],
+            'Fichiers recopiés depuis un disque, 3 fichiers, 22 octets.',
+        )
+        self.assertEqual(
+            boitier.phrase_historique(
+                {'date': '2026-12-28T09:00:00+01:00', 'mot': 'test du branchement',
+                 'nombres': {'a_regarder': 0, 'points': 10}},
+                maintenant,
+            )[1],
+            'Test du branchement, 10 points, 0 à regarder.',
         )
         self.assertIsNone(boitier.phrase_historique({'date': 'hier', 'mot': 'x'}, maintenant))
         self.assertIsNone(
@@ -369,6 +390,10 @@ class LeModule(unittest.TestCase):
         json.dumps(cartes)
         gestion.verifier_modules([boitier, sante])
         self.assertIn('ni prénom', self.carte('boitier-rapport')['texte'])
+        # Éteindre et redémarrer partent après le compte à rebours de la page ; le rapport, tout de suite.
+        self.assertEqual([a.get('annulable') for a in self.carte('boitier-arret')['actions']],
+                         ['Extinction de la HAKO', 'Redémarrage de la HAKO'])
+        self.assertNotIn('annulable', self.carte('boitier-rapport')['actions'][0])
 
     def test_ce_qui_s_est_passe(self):
         self.assertEqual(self.carte('boitier-historique')['lignes'], [])
@@ -379,14 +404,26 @@ class LeModule(unittest.TestCase):
             self.ctx.historique('réglage changé', fois=rang)
         lignes = self.carte('boitier-historique')['lignes']
         self.assertEqual(len(lignes), 20)
-        self.assertEqual(lignes[0]['valeur'], 'réglage changé, 24 fois.')
+        self.assertEqual(lignes[0]['valeur'], 'Réglage changé, 24 fois.')
         self.historique = None
         # La plus ancienne n'est plus dans les 20 dernières ; une seule ligne la montre.
         autre = Historique(self.ctx.chemins.gestion / 'journal.json', self.horloge)
         self.assertEqual(
             boitier.phrase_historique(autre.dernieres(100)[-1], self.horloge()),
-            (f'Hier à 3{ESPACE}h{ESPACE}04', f'copie de secours finie, 1{ESPACE}204 fichiers.'),
+            (f'Hier à 3{ESPACE}h{ESPACE}04', f'Copie de secours finie, 1{ESPACE}204 fichiers.'),
         )
+
+    def test_les_repetitions_tiennent_sur_une_ligne(self):
+        self.ctx.historique('copie de secours finie', fichiers=1204)
+        for _ in range(30):
+            self.ctx.historique('rapport pour l’assistance préparé')
+        self.ctx.historique('personne ajoutée', personnes=2)
+        self.ctx.historique('personne ajoutée', personnes=3)
+        valeurs = [ligne['valeur'] for ligne in self.carte('boitier-historique')['lignes']]
+        # Mêmes mots mais pas les mêmes nombres : deux lignes. La copie, avant les 30 rapports, reste vue.
+        self.assertEqual(valeurs, ['Personne ajoutée, 3 personnes.', 'Personne ajoutée, 2 personnes.',
+                                   f'Rapport pour l’assistance préparé, 30{ESPACE}fois de suite.',
+                                   f'Copie de secours finie, 1{ESPACE}204 fichiers.'])
 
     def test_branchement_tout_bon(self):
         reponse = self.module.agir(self.ctx, 'boitier-test', 'tester', None, {})

@@ -82,6 +82,7 @@ import socket  # noqa: E402
 import socketserver  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 from datetime import datetime  # noqa: E402
 from http.server import BaseHTTPRequestHandler  # noqa: E402
 
@@ -115,6 +116,7 @@ MODULE_COPIE = 'copie'         # module de la copie de secours (conception, § 7
 SORTE_COPIE = 'copie'          # sorte de ses travaux de copie
 CARTE_TRAVAIL = 'travail'      # carte du socle : action « arreter »
 INTERVALLE_VEILLE = 3
+FILS_VUE = 4                   # modules lus en même temps pour GET /vue
 # Le dernier résultat sans le mot de passe : des mots fixes, des dates et le titre (jamais de prénom).
 CLES_DERNIER_PUBLIQUES = ('sorte', 'fin', 'resultat', 'titre', 'debrancher')
 ATTENTE_ARRET = 20             # secondes laissées au travail en cours quand le service s'arrête
@@ -122,13 +124,15 @@ ATTENTE_VEILLE = 5             # secondes laissées au tour de veille en cours, 
 ATTENTE_DISQUES = 60           # secondes laissées à la fermeture des disques, après le travail
 
 MESSAGE_FIN = 'Pour continuer, tapez de nouveau le mot de passe de la personne responsable.'
-MESSAGE_INCONNU = 'La HAKO ne connaît pas cette demande.'
-MESSAGE_INVALIDE = 'La HAKO n’a pas compris la demande. Rechargez la page, puis recommencez.'
+MESSAGE_INCONNU = 'La HAKO ne connaît pas cette demande. Mettez la page à jour, puis recommencez.'
+# « Recharger » la page fermerait la session : la page a son bouton « Mettre la page à jour », qui relit tout.
+MESSAGE_INVALIDE = 'La HAKO n’a pas compris la demande. Mettez la page à jour, puis recommencez.'
 MESSAGE_INTERDIT = 'Ouvrez cette page par l’adresse de votre HAKO, par exemple http://hako.local.'
-MESSAGE_PERIME = 'Ce que montre la page n’est plus à jour. Rechargez-la, puis recommencez.'
+MESSAGE_PERIME = ('La page n’était plus à jour. Elle vient de se mettre à jour\u00a0: regardez, puis '
+                  'recommencez si besoin.')
 MESSAGE_LECTURE = 'La HAKO n’a pas pu afficher cette page. Réessayez dans un moment.'
 MESSAGE_CARTE = 'La HAKO n’a pas pu afficher cette partie. Réessayez dans un moment.'
-MESSAGE_ACTION = 'La HAKO n’a pas pu le faire. Rechargez la page pour voir où elle en est.'
+MESSAGE_ACTION = 'La HAKO n’a pas pu le faire. Mettez la page à jour pour voir où elle en est.'
 MESSAGE_CHOIX_OPTION = 'Choisissez une réponse dans la liste.'
 MESSAGE_FAIT = 'C’est fait.'
 
@@ -451,12 +455,19 @@ class Gestion:
         pas plus longtemps pour autant (ce n'est pas un geste de la personne)."""
         session = self._session(jeton, signe_de_vie=not auto)
         ctx = self.contexte(session)
-        par_rubrique = {r[0]: [] for r in self.rubriques}
-        for module in self.modules:
+
+        def lire(module):
             try:
-                cartes = self._cartes(module, ctx, MESSAGE_CARTE)
+                return self._cartes(module, ctx, MESSAGE_CARTE)
             except Refus as refus:
-                cartes = [self._carte_en_panne(module, refus.message)]
+                return [self._carte_en_panne(module, refus.message)]
+
+        # Les modules sont lus en même temps (contrat de modules/__init__.py) : la page attend le plus
+        # lent (Immich, Nextcloud), pas la somme de tous.
+        with ThreadPoolExecutor(max_workers=FILS_VUE, thread_name_prefix='vue') as fils:
+            lues = list(fils.map(lire, self.modules))
+        par_rubrique = {r[0]: [] for r in self.rubriques}
+        for cartes in lues:
             for carte in cartes:
                 par_rubrique.setdefault(carte['rubrique'], []).append(carte)
         rubriques = []

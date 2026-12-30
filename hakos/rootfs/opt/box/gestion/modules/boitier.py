@@ -55,6 +55,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import reglages
 import sante
 from contexte import ESPACE, Refus
 from disques import lancer
@@ -125,6 +126,7 @@ MOTS_ARRET = {'eteindre': 'arrêt', 'redemarrer': 'redémarrage'}   # pour le jo
 UNITES = {'usure': ('{} % d’usure', '{} % d’usure'), 'erreurs': ('{} erreur', '{} erreurs'),
           'points': ('{} point', '{} points'), 'a_regarder': ('{} à regarder', '{} à regarder'),
           'deja_la': ('{} déjà là', '{} déjà là'), 'ecarts': ('{} écart', '{} écarts')}
+NOMBRES_APRES = {'deja_la': 1, 'erreurs': 2, 'ecarts': 2, 'a_regarder': 2}   # rang après le nombre principal
 
 # Mots que les messages de HakOS emploient (relevés dans les appels à journal() et les messages
 # d'Echec de gestion/, etat/, noms/ et assistant/comptes.py, plus ceux de ce module) : tout autre mot
@@ -196,10 +198,30 @@ def phrase_historique(ligne, maintenant):
         return None
     morceaux = [ligne['mot'].strip()]
     nombres = ligne.get('nombres') if isinstance(ligne.get('nombres'), dict) else {}
-    for nom, valeur in nombres.items():
+    # Le journal range les nombres par ordre alphabétique : ce qu'ils complètent passe d'abord
+    # (« 6 photos, 2 déjà là, 1 erreur »), et « 0 déjà là » ne dit rien.
+    for nom, valeur in sorted(nombres.items(), key=lambda paire: NOMBRES_APRES.get(str(paire[0]), 0)):
         if isinstance(valeur, (int, float)) and not isinstance(valeur, bool):
+            if str(nom) == 'deja_la' and valeur == 0:
+                continue
             morceaux.append(nombre_historique(str(nom), valeur))
-    return majuscule(moment), ', '.join(morceaux) + '.'
+    return majuscule(moment), majuscule(', '.join(morceaux)) + '.'
+
+
+def regrouper_historique(lignes):
+    """Les lignes de suite identiques (même mot, mêmes nombres) → [(la plus récente, combien)], dans l'ordre.
+
+    Vingt « rapport pour l’assistance préparé » à la suite ne cachent pas le reste : une ligne, « 20 fois ».
+    """
+    groupes = []
+    for ligne in lignes:
+        if (groupes and isinstance(ligne, dict) and isinstance(groupes[-1][0], dict)
+                and (ligne.get('mot'), ligne.get('nombres')) == (groupes[-1][0].get('mot'),
+                                                                 groupes[-1][0].get('nombres'))):
+            groupes[-1][1] += 1
+        else:
+            groupes.append([ligne, 1])
+    return [(ligne, combien) for ligne, combien in groupes]
 
 
 def lignes_historique(ctx, combien=LIGNES_HISTORIQUE):
@@ -483,10 +505,16 @@ class Boitier:
 
     def _carte_historique(self, ctx, maintenant):
         lignes = []
-        for ligne in lignes_historique(ctx):
+        # Tout l'historique gardé est lu (100 lignes, en mémoire) : les répétitions regroupées laissent
+        # voir celles d'avant, et leur nombre est juste.
+        for ligne, combien in regrouper_historique(lignes_historique(ctx, reglages.LIGNES_HISTORIQUE)):
             phrase = phrase_historique(ligne, maintenant)
-            if phrase is not None:
-                lignes.append({'libelle': phrase[0], 'valeur': phrase[1]})
+            if phrase is None:
+                continue
+            valeur = phrase[1] if combien == 1 else f'{phrase[1][:-1]}, {combien}{ESPACE}fois de suite.'
+            lignes.append({'libelle': phrase[0], 'valeur': valeur})
+            if len(lignes) == LIGNES_HISTORIQUE:
+                break
         texte = TEXTE_HISTORIQUE if lignes else f'{TEXTE_HISTORIQUE} Rien pour le moment.'
         return {'id': 'boitier-historique', 'rubrique': RUBRIQUE, 'ordre': 30, 'titre': TITRE_HISTORIQUE,
                 'texte': texte, 'etat': None, 'lignes': lignes, 'choix': [], 'actions': [], 'elements': []}
@@ -531,9 +559,11 @@ class Boitier:
         return {'id': 'boitier-arret', 'rubrique': RUBRIQUE, 'ordre': 60, 'titre': TITRE_ARRET,
                 'texte': texte, 'etat': None, 'lignes': [], 'choix': [],
                 'actions': [{'id': 'eteindre', 'libelle': 'Éteindre', 'style': 'danger',
-                             'confirmer': confirmer['eteindre'], 'champs': []},
+                             'confirmer': confirmer['eteindre'], 'champs': [],
+                             'annulable': 'Extinction de la HAKO'},
                             {'id': 'redemarrer', 'libelle': 'Redémarrer', 'style': 'normal',
-                             'confirmer': confirmer['redemarrer'], 'champs': []}],
+                             'confirmer': confirmer['redemarrer'], 'champs': [],
+                             'annulable': 'Redémarrage de la HAKO'}],
                 'elements': []}
 
     # --- Actions ---

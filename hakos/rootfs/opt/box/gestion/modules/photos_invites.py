@@ -320,6 +320,7 @@ def cartes(ctx):
             etat = {'niveau': 'attente', 'phrase': 'Fermé. Les photos déposées restent dans l’album.'}
             actions = []
         actions.append({'id': 'fermer', 'libelle': 'Fermer ce dépôt', 'style': 'danger', 'champs': [],
+                        'annulable': f'Fermeture du dépôt «\u00a0{nom}\u00a0»',
                         'confirmer': {'titre': 'Fermer ce dépôt\u00a0?',
                                       'texte': ('Les invités ne pourront plus ajouter de photos. Celles '
                                                 'déjà déposées restent dans l’album.'),
@@ -365,7 +366,8 @@ def agir(ctx, carte, action, element, champs, appel=None, lancer=None):
         return _ouvrir(ctx, champs or {}, lancer)
     entree = next((d for d in depots(ctx) if d['lien'] == element), None)
     if entree is None:
-        raise Refus(409, 'perime', 'Ce que montre la page n’est plus à jour. Rechargez-la, puis recommencez.')
+        raise Refus(409, 'perime', 'La page n’était plus à jour. Elle vient de se mettre à jour\u00a0: '
+                                   'regardez, puis recommencez si besoin.')
     if action == 'qr':
         return _montrer(ctx, entree, appel, lancer)
     if action == 'fermer':
