@@ -109,9 +109,9 @@ class ImmichPersonnes(ImmichEssai):
     def __init__(self):
         super().__init__()
         self.utilisateurs = [
-            {'id': ID_LEA, 'email': 'lea@hako.local', 'name': PRENOM, 'isAdmin': True,
+            {'id': ID_LEA, 'email': 'lea@hako.local', 'name': PRENOM, 'isAdmin': True, 'storageLabel': 'lea',
              'createdAt': '2026-12-20T10:00:00.000Z'},
-            {'id': ID_MARC, 'email': 'marc@hako.local', 'name': 'Marc', 'isAdmin': False,
+            {'id': ID_MARC, 'email': 'marc@hako.local', 'name': 'Marc', 'isAdmin': False, 'storageLabel': 'marc',
              'createdAt': '2026-12-20T10:05:00.000Z'}]
         self.panne = False
 

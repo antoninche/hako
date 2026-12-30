@@ -257,6 +257,53 @@ class Reconnaitre(unittest.TestCase):
             ex.reconnaitre(self.racine, lambda: True)
 
 
+class ArchivesPiegees(unittest.TestCase):
+    """Une clé branchée est lue seule : ni tube nommé qui bloque, ni répertoire central énorme."""
+
+    def setUp(self):
+        self.dossier = tempfile.TemporaryDirectory()
+        self.racine = Path(self.dossier.name)
+
+    def tearDown(self):
+        self.dossier.cleanup()
+
+    def archive(self, nom, entrees, zip64=False):
+        chemin = self.racine / nom
+        with zipfile.ZipFile(chemin, 'w', allowZip64=True) as archive:
+            for rang in range(entrees):
+                archive.writestr(f'Takeout/Google Photos/{rang}.jpg', b'')
+        if zip64:
+            # Comme une grosse archive de Google : la fin ordinaire renvoie vers la fin ZIP64. zipfile
+            # ne l'écrit qu'au-delà de 65 535 entrées : la limite est baissée le temps de la réécrire.
+            with unittest.mock.patch.object(zipfile, 'ZIP_FILECOUNT_LIMIT', 1):
+                with zipfile.ZipFile(chemin, 'a', allowZip64=True) as archive:
+                    archive._didModify = True
+        return chemin
+
+    def test_taille_annoncee(self):
+        with open(self.archive('a.zip', 3), 'rb') as fichier:
+            self.assertEqual(ex.taille_annoncee(fichier)[0], 3)
+        with open(self.archive('b.zip', 3, zip64=True), 'rb') as fichier:
+            self.assertEqual(fichier.read().count(b'PK\x06\x06'), 1)
+            self.assertEqual(ex.taille_annoncee(fichier)[0], 3)
+
+    def test_trop_d_entrees_refuse_avant_lecture(self):
+        chemin = self.archive('takeout-1.zip', 5)
+        with unittest.mock.patch.object(ex, 'ENTREES_MAX', 4):
+            with self.assertRaises(zipfile.BadZipFile), \
+                    unittest.mock.patch.object(zipfile.ZipFile, '_RealGetContents') as lecture:
+                ex._zip(str(chemin))
+            lecture.assert_not_called()
+        with ex._zip(str(chemin)) as archive:
+            self.assertEqual(len(archive.infolist()), 5)
+
+    def test_tube_nomme_refuse_sans_bloquer(self):
+        tube = self.racine / 'takeout-1.zip'
+        os.mkfifo(tube)
+        with self.assertRaises(OSError):
+            ex._zip(str(tube))
+
+
 class Fiches(unittest.TestCase):
     def test_associer(self):
         fiches = {

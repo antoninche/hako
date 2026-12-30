@@ -890,6 +890,16 @@ class Copie(unittest.TestCase):
         self.assertEqual(self.travaux.lances(), lances + 1)
         self.assertEqual(copie._SAUTES, {})
 
+    def test_un_tube_nomme_du_disque_ne_bloque_pas(self):
+        # Possible sur NTFS : ouvert en attendant, il figeait le fil de veille.
+        disque = self.preparer_remise()
+        fiche = self.disques.point(disque) / 'HAKO' / '.hako' / 'disque.json'
+        fiche.unlink()
+        os.mkfifo(fiche)
+        self.assertIsNone(copie.lire_json_sur(self.disques.point(disque), ['HAKO', '.hako'], 'disque.json'))
+        with self.assertRaises(OSError):
+            moteur_copie._ouvrir_texte(fiche)
+
     def test_un_lien_symbolique_du_disque_n_est_jamais_suivi(self):
         disque = self.preparer_remise()
         hako = self.disques.point(disque) / 'HAKO'

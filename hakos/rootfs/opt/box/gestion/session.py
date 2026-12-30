@@ -5,11 +5,15 @@ adresses des administrateurs d'Immich dans sa base (3 au plus, la plus ancienne 
 POST /api/auth/login sur 127.0.0.1:12283 pour chacune et garde la première qui répond 201 avec
 isAdmin. Le jeton d'Immich reste en mémoire le temps de la session (appels d'administration), puis
 POST /api/auth/logout le rend. Immich ne freine rien et le frein de nginx ne couvre pas 127.0.0.1 :
-le service freine lui-même, par un compteur global (il ne voit pas l'adresse de l'appareil), gardé
-dans frein.json pour qu'un redémarrage ne le remette pas à zéro.
+le service freine lui-même (Frein).
 
-Frein : à partir de 5 mots de passe faux de suite, refus 429 pendant 1 minute, puis 2, 4, 8… (30 au
-plus) ; remis à zéro au premier bon mot de passe. Un mot de passe faux ne dit jamais quel compte existe.
+Frein, par appareil (l'adresse que nginx voit, passée dans X-Real-IP pour cette seule route) : à partir
+de 5 mots de passe faux de suite, refus 429 pendant 1 minute, puis 2, 4, 8… (30 au plus) ; remis à zéro
+au premier bon mot de passe. Un invité qui se trompe exprès ne bloque que son appareil, jamais la
+personne responsable. Et un plafond commun : 100 mots de passe faux par heure, tous appareils
+ensemble, gardé dans frein.json pour qu'un redémarrage ne le remette pas à zéro (changer d'adresse ne
+donne donc pas d'essais sans fin). Les adresses restent en mémoire, jamais écrites. Un mot de passe
+faux ne dit jamais quel compte existe.
 
 Session : une seule à la fois (une nouvelle ferme l'ancienne) ; jeton secrets.token_urlsafe(32) dans
 l'en-tête X-Hako-Session, seule son empreinte SHA-256 en mémoire, comparée par hmac.compare_digest ;
@@ -38,7 +42,10 @@ from reglages import ecrire_json, lire_json
 
 DUREE_INACTIVITE = 10 * 60
 DUREE_MAX = 60 * 60
-ESSAIS_LIBRES = 5           # mots de passe faux de suite avant la première attente
+ESSAIS_LIBRES = 5           # mots de passe faux de suite d'un appareil avant sa première attente
+PLAFOND_HEURE = 100         # mots de passe faux par heure, tous appareils ensemble
+HEURE = 3600
+APPAREILS_MAX = 1024        # appareils suivis en mémoire ; au-delà, les plus anciens sont oubliés
 ATTENTE_MAX = 30            # minutes
 ADMINS_MAX = 3
 LONGUEUR_MAX = 200
@@ -73,44 +80,63 @@ def empreinte(jeton):
 
 
 class Frein:
-    """Compteur global des mots de passe faux de suite ; frein.json = {"faux": n, "dernier": secondes}."""
+    """Mots de passe faux : compteur par appareil (en mémoire) et plafond commun (frein.json).
+
+    frein.json = {"recents": [secondes, …]} : l'heure des mots de passe faux de la dernière heure.
+    """
 
     def __init__(self, fichier, horloge=time.time, journal=None):
         self.fichier = Path(fichier)
         self._horloge = horloge          # heure du mur (secondes depuis 1970) : gardée sur le disque
         self._verrou = threading.Lock()
+        self._appareils = {}             # adresse → [faux de suite, heure du dernier]
         donnees = lire_json(self.fichier, {}, journal)
-        faux, dernier = donnees.get('faux'), donnees.get('dernier')
-        self._faux = faux if isinstance(faux, int) and not isinstance(faux, bool) and faux >= 0 else 0
-        self._dernier = float(dernier) if isinstance(dernier, (int, float)) else 0.0
+        recents = donnees.get('recents') if isinstance(donnees, dict) else None
+        self._recents = [float(t) for t in recents if isinstance(t, (int, float)) and not isinstance(t, bool)
+                         ][-PLAFOND_HEURE:] if isinstance(recents, list) else []
 
-    @property
-    def faux_de_suite(self):
+    def faux_de_suite(self, appareil=''):
         with self._verrou:
-            return self._faux
+            return self._appareils.get(appareil, [0, 0.0])[0]
 
-    def attente(self):
-        """Secondes à attendre avant le prochain essai (0 : permis)."""
-        with self._verrou:
-            delai = attente_minutes(self._faux) * 60
-            if not delai:
-                return 0
-            # Une horloge revenue en arrière (box sans heure juste) n'allonge jamais l'attente.
-            return math.ceil(min(delai, max(0.0, self._dernier + delai - self._horloge())))
+    def _recents_de_l_heure(self, maintenant):
+        # Une heure future (horloge revenue en arrière) compte encore : l'attente reste bornée à 1 h.
+        return sorted(t for t in self._recents if maintenant - t < HEURE)
 
-    def faux(self):
-        """Note un mot de passe faux ; rend le nombre de faux de suite."""
+    def attente(self, appareil=''):
+        """Secondes à attendre avant le prochain essai de cet appareil (0 : permis)."""
         with self._verrou:
-            self._faux += 1
-            self._dernier = self._horloge()
-            ecrire_json(self.fichier, {'faux': self._faux, 'dernier': self._dernier})
-            return self._faux
+            maintenant = self._horloge()
+            attente = 0
+            faux, dernier = self._appareils.get(appareil, [0, 0.0])
+            delai = attente_minutes(faux) * 60
+            if delai:
+                # Une horloge revenue en arrière n'allonge jamais l'attente.
+                attente = math.ceil(min(delai, max(0.0, dernier + delai - maintenant)))
+            recents = self._recents_de_l_heure(maintenant)
+            if len(recents) >= PLAFOND_HEURE:
+                libre = recents[len(recents) - PLAFOND_HEURE] + HEURE
+                attente = max(attente, math.ceil(min(HEURE, max(1.0, libre - maintenant))))
+            return attente
 
-    def bon(self):
+    def faux(self, appareil=''):
+        """Note un mot de passe faux de cet appareil ; rend son nombre de faux de suite."""
         with self._verrou:
-            if self._faux:
-                self._faux, self._dernier = 0, 0.0
-                ecrire_json(self.fichier, {'faux': 0, 'dernier': 0})
+            maintenant = self._horloge()
+            compte = self._appareils.pop(appareil, [0, 0.0])
+            compte[0] += 1
+            compte[1] = maintenant
+            self._appareils[appareil] = compte          # le plus récent en dernier
+            while len(self._appareils) > APPAREILS_MAX:
+                del self._appareils[next(iter(self._appareils))]
+            self._recents = (self._recents_de_l_heure(maintenant) + [maintenant])[-PLAFOND_HEURE:]
+            ecrire_json(self.fichier, {'recents': self._recents})
+            return compte[0]
+
+    def bon(self, appareil=''):
+        """Bon mot de passe : l'appareil repart de zéro (le plafond commun, lui, reste)."""
+        with self._verrou:
+            self._appareils.pop(appareil, None)
 
 
 class ImmichSession:
@@ -157,26 +183,29 @@ class Sessions:
 
     # --- Ouvrir ---
 
-    def ouvrir(self, mot_de_passe):
-        """Vérifie le mot de passe ; rend {'jeton', 'prenom', 'inactivite', 'duree_max'} ou lève Refus."""
+    def ouvrir(self, mot_de_passe, appareil=''):
+        """Vérifie le mot de passe ; rend {'jeton', 'prenom', 'inactivite', 'duree_max'} ou lève Refus.
+
+        appareil : l'adresse de l'appareil vue par nginx, '' si elle manque (essais, 127.0.0.1).
+        """
         if not isinstance(mot_de_passe, str) or len(mot_de_passe) > LONGUEUR_MAX:
             raise Refus(400, 'invalide', MESSAGE_VIDE)
         mot = mot_de_passe.strip()
         if not mot:
             raise Refus(400, 'mot_de_passe_vide', MESSAGE_VIDE)
         with self._verrou_essai:
-            attente = self.frein.attente()
+            attente = self.frein.attente(appareil)
             if attente:
                 raise Refus(429, 'trop_d_essais', message_attente(attente), attente=attente)
             connexion = self._connecter(mot)
             if connexion is None:
-                faux = self.frein.faux()
+                faux = self.frein.faux(appareil)
                 self._journal(f'mot de passe de la personne responsable faux ({faux} de suite)')
-                attente = self.frein.attente()
+                attente = self.frein.attente(appareil)
                 if attente:
                     raise Refus(429, 'trop_d_essais', message_attente(attente), attente=attente)
                 raise Refus(401, 'mot_de_passe', MESSAGE_FAUX_ENCORE if faux >= 3 else MESSAGE_FAUX)
-            self.frein.bon()
+            self.frein.bon(appareil)
         jeton = secrets.token_urlsafe(32)
         maintenant = self._horloge()
         nouvelle = Session(empreinte(jeton), ImmichSession(self._immich, connexion['accessToken'],

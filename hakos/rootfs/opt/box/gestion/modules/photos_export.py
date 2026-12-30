@@ -263,7 +263,7 @@ def ouvrir_original(bibliotheque, parties):
         for partie in parties[:-1]:
             dossier = os.open(partie, O_DOSSIER, dir_fd=dossier)
             ouverts.append(dossier)
-        descripteur = os.open(parties[-1], os.O_RDONLY | O_NOFOLLOW, dir_fd=dossier)
+        descripteur = os.open(parties[-1], os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dossier)
     except OSError:
         return None
     finally:

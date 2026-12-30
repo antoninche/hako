@@ -474,7 +474,9 @@ def lire_json_sur(racine, parties, nom):
     except OSError:
         return None
     try:
-        descripteur = os.open(nom, os.O_RDONLY | O_NOFOLLOW, dir_fd=dossier)
+        # O_NONBLOCK : un tube nommé à ce nom (possible sur NTFS) bloquerait l'ouverture, et avec elle
+        # le fil de veille ; ouvert sans attendre, il est refusé juste après (S_ISREG).
+        descripteur = os.open(nom, os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dossier)
     except OSError:
         return None
     finally:

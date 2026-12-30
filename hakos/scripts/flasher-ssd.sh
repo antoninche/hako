@@ -9,15 +9,19 @@
 #   ne monte pas bootfs pendant l'écriture. TOUTE l'image est alors relue et comparée, partition de
 #   démarrage comprise, puis le premier Mio est écrit et relu en dernier.
 #
-# Usage : scripts/flasher-ssd.sh [--simulation] <image.img.xz> <diskN>
+# - seule une image prod (…-hakos-prod.img.xz) s'écrit sans question : une image dev (SSH ouvert aux
+#   clés de l'équipe) demande --dev et le mot DEV tapé, et ne va jamais chez un client.
+#
+# Usage : scripts/flasher-ssd.sh [--simulation] [--dev] <image.img.xz> <diskN>
 #   --simulation : fait toutes les vérifications et affiche ce qui serait fait, sans rien écrire.
+#   --dev        : autorise une image dev, pour une box de l'équipe seulement.
 # Pour trouver diskN : « diskutil list external physical » avant puis après avoir branché le SSD.
 set -euo pipefail
 
 MIO=1048576
 
 usage() {
-	echo "Usage : $0 [--simulation] <image.img.xz> <diskN>" >&2
+	echo "Usage : $0 [--simulation] [--dev] <image.img.xz> <diskN>" >&2
 	exit 2
 }
 erreur() {
@@ -26,10 +30,15 @@ erreur() {
 }
 
 simulation=0
-if [ "${1:-}" = "--simulation" ]; then
-	simulation=1
+dev=0
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+		--simulation) simulation=1 ;;
+		--dev) dev=1 ;;
+		*) break ;;
+	esac
 	shift
-fi
+done
 [ "$#" -eq 2 ] || usage
 image="$1"
 disque="${2#/dev/}"
@@ -41,6 +50,14 @@ cible="/dev/r$disque"
 case "$image" in
 	*.img.xz) ;;
 	*) erreur "l'image doit être un fichier .img.xz produit par la construction." ;;
+esac
+case "$(basename "$image")" in
+	image_*-hakos-prod.img.xz) profil=prod ;;
+	image_*-hakos-dev.img.xz)
+		[ "$dev" -eq 1 ] || erreur "$(basename "$image") est une image dev, avec SSH : jamais chez un client. Pour une box de l'équipe, relancer avec --dev."
+		profil=dev
+		;;
+	*) erreur "nom d'image inattendu : seules image_<date>-hakos-prod.img.xz (et, avec --dev, …-hakos-dev.img.xz) s'écrivent." ;;
 esac
 for outil in diskutil plutil xz shasum od mktemp; do
 	command -v "$outil" >/dev/null 2>&1 || erreur "$outil introuvable."
@@ -131,6 +148,9 @@ echo "3/5 Confirmation"
 diskutil list "/dev/$disque"
 printf 'Modèle : %s | Taille : %s Go | Liaison : %s\n' "$(cle MediaName)" "$((capacite / 1000000000))" "$(cle BusProtocol)"
 echo "TOUT le contenu de /dev/$disque va être effacé et remplacé par $nom."
+if [ "$profil" = dev ]; then
+	echo "ATTENTION : image dev, avec SSH ouvert aux clés de l'équipe. Box de l'équipe seulement, jamais chez un client."
+fi
 if [ "$simulation" -eq 1 ]; then
 	echo "Simulation : rien n'est écrit. Voici ce qui serait lancé :"
 	echo "  diskutil unmountDisk /dev/$disque"
@@ -139,6 +159,13 @@ if [ "$simulation" -eq 1 ]; then
 	echo "  écriture puis relecture du premier Mio (table MBR)"
 	echo "  diskutil eject /dev/$disque"
 	exit 0
+fi
+if [ "$profil" = dev ]; then
+	read -r -p "Box de l'équipe, jamais chez un client : tapez DEV : " reponse </dev/tty
+	[ "$reponse" = DEV ] || {
+		echo "Abandon : rien n'a été écrit."
+		exit 1
+	}
 fi
 read -r -p "Pour confirmer, tapez exactement $disque : " reponse </dev/tty
 [ "$reponse" = "$disque" ] || {

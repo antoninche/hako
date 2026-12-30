@@ -49,6 +49,7 @@ import json
 import os
 import re
 import stat
+import struct
 import unicodedata
 import zipfile
 from dataclasses import dataclass, field
@@ -64,6 +65,10 @@ ZIP, DOSSIER = 'zip', 'dossier'
 PROFONDEUR = 3                      # dossiers regardés sous la racine du disque pour trouver un export
 ARCHIVES_MAX = 400                  # archives .zip regardées au plus
 NOMS_REGARDES = 4000                # noms lus dans une archive au nom inconnu pour savoir ce qu'elle est
+# Une archive est refusée avant d'être lue au-delà : zipfile lit tout son répertoire central et crée un
+# objet par entrée (environ 660 octets chacun, mesuré), une clé piégée prendrait toute la mémoire.
+ENTREES_MAX = 200_000
+REPERTOIRE_MAX = 32 * 1024 * 1024   # octets du répertoire central
 FICHE_MAX = 1024 * 1024             # taille maximale d'une fiche JSON de Google
 CSV_MAX = 64 * 1024 * 1024          # taille maximale d'un CSV d'Apple
 CONTROLE = 256                      # entrées lues entre deux regards sur arret()
@@ -240,8 +245,11 @@ def sorte_des_noms(noms):
 
 
 def _ouvrir_sans_lien(chemin):
-    """Descripteur d'un fichier ordinaire, sans suivre de lien ; OSError sinon."""
-    descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW)
+    """Descripteur d'un fichier ordinaire, sans suivre de lien ; OSError sinon.
+
+    O_NONBLOCK : un tube nommé (possible sur NTFS) ne bloque pas l'ouverture ; il est refusé ensuite.
+    """
+    descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK)
     try:
         if not stat.S_ISREG(os.fstat(descripteur).st_mode):
             raise OSError('pas un fichier ordinaire')
@@ -251,11 +259,46 @@ def _ouvrir_sans_lien(chemin):
     return descripteur
 
 
+def taille_annoncee(fichier):
+    """(entrées, octets du répertoire central) annoncés par la fin de l'archive, ZIP64 compris.
+
+    Lit au plus 64 Kio, sans rien créer par entrée ; zipfile.BadZipFile si la fin est illisible.
+    """
+    fichier.seek(0, os.SEEK_END)
+    taille = fichier.tell()
+    debut = max(0, taille - (22 + 65535))
+    fichier.seek(debut)
+    fin = fichier.read()
+    place = fin.rfind(b'PK\x05\x06')
+    if place < 0 or len(fin) - place < 22:
+        raise zipfile.BadZipFile('fin de l’archive introuvable')
+    entrees, octets = struct.unpack('<10xHL6x', fin[place:place + 22])
+    if entrees == 0xFFFF or octets == 0xFFFFFFFF:
+        # ZIP64 : le localisateur (20 octets) précède la fin ordinaire et donne la place de la fin ZIP64.
+        if place < 20 or fin[place - 20:place - 16] != b'PK\x06\x07':
+            raise zipfile.BadZipFile('fin ZIP64 introuvable')
+        place64, = struct.unpack('<8xQ4x', fin[place - 20:place])
+        fichier.seek(place64)
+        tete = fichier.read(56)
+        if len(tete) < 56 or tete[:4] != b'PK\x06\x06':
+            raise zipfile.BadZipFile('fin ZIP64 illisible')
+        entrees, octets = struct.unpack('<32xQQ8x', tete)
+    fichier.seek(0)
+    return entrees, octets
+
+
 class _Archive(zipfile.ZipFile):
-    """ZipFile qui ferme aussi le fichier qu'on lui a donné (zipfile ne ferme pas un fichier reçu)."""
+    """ZipFile qui ferme aussi le fichier qu'on lui a donné (zipfile ne ferme pas un fichier reçu).
+
+    Refusée (zipfile.BadZipFile) avant toute lecture si elle annonce plus de ENTREES_MAX entrées ou un
+    répertoire central de plus de REPERTOIRE_MAX octets.
+    """
 
     def __init__(self, fichier):
         self._fichier = fichier
+        entrees, octets = taille_annoncee(fichier)
+        if entrees > ENTREES_MAX or octets > REPERTOIRE_MAX:
+            raise zipfile.BadZipFile('archive trop grande')
         super().__init__(fichier)
 
     def close(self):

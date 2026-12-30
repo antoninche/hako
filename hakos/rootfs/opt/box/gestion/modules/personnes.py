@@ -94,6 +94,7 @@ ADRESSE_PHOTOS = 'http://hako-photos.local'
 ADRESSE_FICHIERS = 'http://hako-fichiers.local'
 LIEN = '/gerer/#personnes'
 IDENTIFIANT = re.compile(r'[a-z0-9][a-z0-9._@-]{0,79}')   # passé à occ : jamais « -… »
+ETIQUETTE = re.compile(r'[a-z0-9][a-z0-9._-]{0,67}')
 SQL_ENVOIS = ('SELECT "ownerId", floor(extract(epoch FROM max("createdAt")))::bigint FROM asset '
               'WHERE "deletedAt" IS NULL AND "libraryId" IS NULL GROUP BY "ownerId";')
 SQL_ETAT = 'SELECT "deletedAt" IS NULL FROM "user" WHERE id = :\'id\';'
@@ -131,6 +132,21 @@ _SUSPENS = {}                # id du compte d'Immich → (mot de passe, échéan
 
 def compte_valide(identifiant):
     return isinstance(identifiant, str) and IDENTIFIANT.fullmatch(identifiant) is not None
+
+
+def identifiant_de(utilisateur):
+    """Identifiant du compte de Nextcloud d'une personne d'Immich ; None si la HAKO ne l'a pas fait.
+
+    Tiré de son étiquette de rangement (storageLabel), posée à la création (comptes.etiquette_rangement)
+    et que seul un administrateur d'Immich peut changer. Jamais de son adresse : chacun peut changer la
+    sienne dans les réglages de Mes photos, et les gestes viseraient alors un autre compte des fichiers,
+    ou aucun (une personne retirée garderait Mes fichiers).
+    """
+    etiquette = utilisateur.get('storageLabel')
+    if not isinstance(etiquette, str) or ETIQUETTE.fullmatch(etiquette.lower()) is None:
+        return None
+    identifiant = etiquette.lower() + foyer.DOMAINE
+    return identifiant if compte_valide(identifiant) else None
 
 
 def uuid_valide(texte):
@@ -260,7 +276,7 @@ def libelle_personne(utilisateur, utilisateurs):
     cle = prenom.strip().casefold()
     if sum(1 for autre in utilisateurs if prenom_de(autre).strip().casefold() == cle) < 2:
         return prenom
-    identifiant = utilisateur['email']
+    identifiant = identifiant_de(utilisateur) or utilisateur['email']
     if identifiant.lower().endswith(foyer.DOMAINE):
         identifiant = identifiant[:-len(foyer.DOMAINE)]
     return f'{prenom} ({identifiant})'
@@ -490,9 +506,10 @@ def _trouver(utilisateurs, ident, retire=False):
 
 
 def _identifiant_de(utilisateur):
-    identifiant = utilisateur['email'].lower()
-    if not compte_valide(identifiant):
-        raise Echec('photos : identifiant hors format')
+    identifiant = identifiant_de(utilisateur)
+    if identifiant is None:
+        raise Refus(409, 'hors_hako', f'Le compte de {prenom_de(utilisateur)} n’a pas été fait par la '
+                                      f'HAKO{ESPACE}: ce geste ne peut pas se faire ici.')
     return identifiant
 
 
@@ -714,6 +731,8 @@ def _retirer(ctx, ident):
     try:
         if identifiant in comptes_fichiers(ctx):
             occ(ctx, 'user:disable', identifiant, quoi='fermeture du compte')
+        else:
+            ctx.journal('attention : personnes : pas de compte des fichiers à fermer')
     except Echec as erreur:
         ctx.journal(f'personnes : compte des fichiers pas fermé, retrait défait ({erreur})')
         try:

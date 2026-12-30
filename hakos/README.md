@@ -20,7 +20,7 @@ Il vous faut un Raspberry Pi 5, un SSD NVMe sur une carte M.2 pour Raspberry Pi 
 2. **Vérifier.** Dans ce dossier : `shasum -a 256 -c SHA256SUMS`. La ligne de l'image doit finir par « OK ».
 3. **Graver le SSD.** Toutes ses données sont effacées.
    - Avec Raspberry Pi Imager 2.x : « Utiliser image personnalisée », choisir le `.img.xz`, puis le SSD, sans aucune personnalisation.
-   - Ou, sur un Mac, avec [scripts/flasher-ssd.sh](scripts/flasher-ssd.sh). Le script vérifie l'empreinte de l'image avec `SHA256SUMS`, refuse un disque interne ou un disque de Mac, demande de retaper l'identifiant du disque, écrit l'image, la relit en entier et éjecte le SSD :
+   - Ou, sur un Mac, avec [scripts/flasher-ssd.sh](scripts/flasher-ssd.sh). Le script vérifie l'empreinte de l'image avec `SHA256SUMS`, refuse une image qui n'est pas une image prod, refuse un disque interne ou un disque de Mac, demande de retaper l'identifiant du disque, écrit l'image, la relit en entier et éjecte le SSD :
 
      ```sh
      diskutil list external physical    # avant, puis après avoir branché le SSD : il apparaît en diskN

@@ -690,7 +690,7 @@ class Rangement(moteur_copie._Remise):
     def _meme_contenu(self, ouverte, entree, dossier, nom):
         """Vrai si le fichier nom du dossier ouvert a exactement le contenu de entree."""
         try:
-            descripteur = os.open(nom, os.O_RDONLY | moteur_copie.O_NOFOLLOW, dir_fd=dossier)
+            descripteur = os.open(nom, os.O_RDONLY | moteur_copie.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dossier)
         except OSError:
             return False
         try:

@@ -325,7 +325,7 @@ def poster(cle, lire, taille, nom, empreinte, date, base=None, delai=DELAI_ENVOI
 def _ouvrir(chemin):
     """(descripteur, stat) d'un fichier ordinaire, sans suivre de lien ; None s'il ne se lit pas."""
     try:
-        descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW)
+        descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         return None
     try:

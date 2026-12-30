@@ -161,6 +161,23 @@ verifier_materiel() {
 # Étape 1 : machine-id propre à la box ; clés d'hôte SSH en profil dev.
 # Raspberry Pi OS crée les clés au premier démarrage (regenerate_ssh_host_keys.service,
 # paquet raspberrypi-sys-mods, qui lance ssh-keygen -A) : ici, seulement un filet de sécurité.
+# Étape 8 : cloud-init ne sert qu'au premier démarrage (Wi-Fi donné par network-config, déjà écrit
+# dans la configuration du réseau). Ensuite, il lirait encore toute clé USB étiquetée CIDATA à chaque
+# démarrage, et une clé pourrait changer le nom, le réseau ou les clés SSH de la box. Le fichier
+# cloud-init.disabled le coupe aux démarrages suivants (cloud-init-generator).
+couper_cloud_init() {
+	if [ "$HAKOS_ESSAI" = 1 ]; then
+		journal "  essai : cloud-init laissé tel quel"
+		return 0
+	fi
+	[ -d /etc/cloud ] || {
+		journal "  cloud-init absent"
+		return 0
+	}
+	touch /etc/cloud/cloud-init.disabled || echec "cloud-init.disabled impossible à créer."
+	journal "  cloud-init coupé pour les démarrages suivants"
+}
+
 identite_systeme() {
 	local id type manque=0
 	if [ "$HAKOS_ESSAI" = 1 ]; then

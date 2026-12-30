@@ -562,8 +562,18 @@ def ecrire_atomique(chemin, morceaux, encodage='utf-8'):
 
 
 def _ouvrir_texte(chemin):
-    """Lecture d'un fichier de .hako, sans suivre de lien symbolique."""
-    return open(os.open(chemin, os.O_RDONLY | O_NOFOLLOW), encoding='utf-8')
+    """Lecture d'un fichier ordinaire de .hako, sans suivre de lien symbolique ; OSError sinon.
+
+    O_NONBLOCK : un tube nommé (possible sur NTFS) ne bloque pas l'ouverture ; il est refusé ensuite.
+    """
+    descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(descripteur).st_mode):
+            raise OSError(errno.EINVAL, 'pas un fichier ordinaire')
+    except BaseException:
+        os.close(descripteur)
+        raise
+    return open(descripteur, encoding='utf-8')
 
 
 def _chemin_valide(chemin):
@@ -703,7 +713,7 @@ def empreinte(chemin, tampon=None):
     """(SHA-256, taille) d'un fichier relu sur le disque, pas dans la mémoire du noyau ; blocs de 1 Mio."""
     tampon = tampon if tampon is not None else bytearray(BLOC)
     vue = memoryview(tampon)
-    descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW)
+    descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK)
     try:
         _oublier(descripteur)
         calcul, taille = hashlib.sha256(), 0
@@ -795,7 +805,7 @@ def _transferer(source, avant, cible, options, tampon, arret, avancer, dossier=N
 def _ouvrir_source(chemin):
     """Ouvre un fichier ordinaire de la HAKO : (descripteur, stat), ou (None, compteur) s'il est à sauter."""
     try:
-        descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW)
+        descripteur = os.open(chemin, os.O_RDONLY | O_NOFOLLOW | os.O_NONBLOCK)
     except (FileNotFoundError, NotADirectoryError):
         return None, 'sautes'
     except OSError as erreur:

@@ -299,8 +299,8 @@ def _personne(ctx, qui):
     utilisateur = next((u for u in utilisateurs if u['id'] == qui), None)
     if utilisateur is None:
         raise Refus(409, 'perime', MESSAGE_PERSONNE)
-    identifiant = utilisateur['email'].lower()
-    if not personnes.compte_valide(identifiant) or identifiant not in comptes:
+    identifiant = personnes.identifiant_de(utilisateur)
+    if identifiant is None or identifiant not in comptes:
         raise Refus(409, 'perime', MESSAGE_PERSONNE)
     return personnes.libelle_personne(utilisateur, utilisateurs), identifiant
 

@@ -513,6 +513,20 @@ if [ "$etats" = "installed installed installed installed" ]; then
 else
 	echec "docker-ce, docker-compose-plugin, nftables et python3 : $etats"
 fi
+# Version de Docker : celle de versions.env, tenue (apt-mark hold) pour que la mise à niveau finale
+# de pi-gen ne la change pas.
+attendue="$(valeur DOCKER_CE_VERSION "$boite/versions.env")"
+installee="$(dpkg-query --admindir="$R/var/lib/dpkg" -W -f='${Version}' docker-ce 2>/dev/null || true)"
+libres=""
+for paquet in docker-ce docker-ce-cli containerd.io docker-compose-plugin; do
+	[ "$(dpkg-query --admindir="$R/var/lib/dpkg" -W -f='${db:Status-Want}' "$paquet" 2>/dev/null)" = hold ] ||
+		libres="$libres $paquet"
+done
+if [ -n "$attendue" ] && [ "$installee" = "$attendue" ] && [ -z "$libres" ]; then
+	ok "Docker $installee, version de versions.env, tenue par apt-mark hold"
+else
+	echec "Docker : « $installee » installé, « $attendue » attendu ; non tenus :${libres:- aucun}"
+fi
 etats="$(etat_paquet smartmontools) $(etat_paquet qrencode)"
 smartd="$(lien "$R/etc/systemd/system/multi-user.target.wants/smartmontools.service")"
 if [ "$etats" = "installed installed" ] && [ -z "$smartd" ]; then
@@ -561,8 +575,25 @@ case "$profil" in
 		else
 			echec "profil prod : non masqué(s) :${masques:- aucun} ; compte hako $([[ "$mot_de_passe" == '!'* ]] && echo verrouillé || echo 'NON verrouillé') ; authorized_keys $([ -e "$cles" ] && echo présent || echo absent)"
 		fi
+		sans_mot="$(grep -rlsE '^[^#]*NOPASSWD' "$R/etc/sudoers" "$R/etc/sudoers.d" 2>/dev/null | sed "s|^$R||" | tr '\n' ' ' || true)"
+		if [ -z "$sans_mot" ]; then
+			ok "profil prod : aucun NOPASSWD dans sudoers"
+		else
+			echec "profil prod : NOPASSWD dans $sans_mot"
+		fi
 		;;
 esac
+
+racine="$(awk -F: '$1 == "root" {print $2}' "$R/etc/shadow" 2>/dev/null || true)"
+case "$racine" in
+	'*'* | '!'*) ok "compte root verrouillé" ;;
+	*) echec "compte root avec un mot de passe, ou absent de /etc/shadow" ;;
+esac
+if [ ! -d "$R/etc/cloud" ] || grep -qx 'couper_cloud_init' "$boite/firstboot.sh"; then
+	ok "cloud-init coupé à la fin du premier démarrage (aucune clé CIDATA lue ensuite)"
+else
+	echec "cloud-init présent, mais firstboot.sh ne le coupe pas : une clé CIDATA serait lue à chaque démarrage"
+fi
 
 # --- Mises à jour ---
 

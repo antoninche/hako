@@ -56,6 +56,10 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 IPAddressDeny=any
 IPAddressAllow=localhost link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
 MemorySwapMax=0
+# Mémoire au plus, ntfs-3g compris : une clé piégée ne doit jamais prendre toute la box. Une archive
+# trop grande est refusée avant d'être lue (exports_photos.ENTREES_MAX) ; le reste du service tient
+# en quelques dizaines de Mo.
+MemoryMax=1G
 LimitCORE=0
 StandardOutput=journal
 StandardError=journal

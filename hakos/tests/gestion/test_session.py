@@ -35,19 +35,31 @@ class LeFrein(unittest.TestCase):
     def tearDown(self):
         self.dossier.cleanup()
 
-    def test_garde_au_redemarrage(self):
+    def test_un_appareil_ne_bloque_que_lui(self):
         frein = Frein(self.fichier, self.horloge)
         for _ in range(5):
-            frein.faux()
-        self.assertEqual(json.loads(self.fichier.read_text()), {'dernier': 1_766_930_000.0, 'faux': 5})
-        apres = Frein(self.fichier, self.horloge)
-        self.assertEqual(apres.attente(), 60)
+            frein.faux('192.168.1.20')
+        self.assertEqual(frein.attente('192.168.1.20'), 60)
+        self.assertEqual(frein.attente('192.168.1.10'), 0)
         self.horloge.t += 59
-        self.assertEqual(apres.attente(), 1)
+        self.assertEqual(frein.attente('192.168.1.20'), 1)
         self.horloge.t += 1
-        self.assertEqual(apres.attente(), 0)
-        apres.bon()
-        self.assertEqual(Frein(self.fichier, self.horloge).faux_de_suite, 0)
+        self.assertEqual(frein.attente('192.168.1.20'), 0)
+        frein.bon('192.168.1.20')
+        self.assertEqual(frein.faux_de_suite('192.168.1.20'), 0)
+
+    def test_plafond_commun_garde_au_redemarrage_sans_adresse(self):
+        frein = Frein(self.fichier, self.horloge)
+        # Changer d'adresse à chaque essai : 100 faux, puis plus rien pour personne pendant l'heure.
+        for rang in range(session.PLAFOND_HEURE):
+            frein.faux(f'10.0.{rang // 250}.{rang % 250}')
+        self.assertEqual(frein.attente('192.168.1.10'), 3600)
+        self.assertNotIn('10.0.', self.fichier.read_text())
+        apres = Frein(self.fichier, self.horloge)
+        self.horloge.t += 1800
+        self.assertEqual(apres.attente('192.168.1.10'), 1800)
+        self.horloge.t += 1800
+        self.assertEqual(apres.attente('192.168.1.10'), 0)
 
     def test_horloge_revenue_en_arriere(self):
         frein = Frein(self.fichier, self.horloge)
@@ -118,14 +130,23 @@ class LesSessions(unittest.TestCase):
         self.assertEqual(self.refus('non').plus, {'attente': 120})
         self.mur.t += 120
         self.sessions.ouvrir(MOT_RESPONSABLE)
-        self.assertEqual(self.frein.faux_de_suite, 0)
+        self.assertEqual(self.frein.faux_de_suite(), 0)
+
+    def test_un_invite_ne_bloque_pas_la_responsable(self):
+        for _ in range(5):
+            with self.assertRaises(Refus):
+                self.sessions.ouvrir('non', '192.168.1.20')
+        with self.assertRaises(Refus) as refus:
+            self.sessions.ouvrir(MOT_RESPONSABLE, '192.168.1.20')
+        self.assertEqual(refus.exception.statut, 429)
+        self.assertEqual(self.sessions.ouvrir(MOT_RESPONSABLE, '192.168.1.10')['prenom'], PRENOM)
 
     def test_vide_ou_trop_long_ne_compte_pas(self):
         for mot, code in (('', 'mot_de_passe_vide'), ('   ', 'mot_de_passe_vide'), (None, 'invalide'),
                           (42, 'invalide'), ('a' * 201, 'invalide')):
             with self.subTest(mot=mot):
                 self.assertEqual((self.refus(mot).statut, self.refus(mot).code), (400, code))
-        self.assertEqual(self.frein.faux_de_suite, 0)
+        self.assertEqual(self.frein.faux_de_suite(), 0)
         self.assertEqual(self.immich.connexions, [])
 
     def test_photos_qui_ne_repondent_pas_ne_comptent_pas(self):
@@ -134,7 +155,7 @@ class LesSessions(unittest.TestCase):
         self.immich.injoignable = False
         self.immich.code_panne = 502
         self.assertEqual(self.refus('non').statut, 503)
-        self.assertEqual(self.frein.faux_de_suite, 0)
+        self.assertEqual(self.frein.faux_de_suite(), 0)
 
     def test_adresses_introuvables(self):
         self.adresses = []
@@ -164,7 +185,7 @@ class LesSessions(unittest.TestCase):
                     sessions.ouvrir(MOT_RESPONSABLE)
                 self.assertEqual((refus.exception.statut, refus.exception.message),
                                  (503, session.MESSAGE_INDISPONIBLE))
-        self.assertEqual(self.frein.faux_de_suite, 0)
+        self.assertEqual(self.frein.faux_de_suite(), 0)
         self.assertEqual(self.immich.connexions, [])
         self.assertIn('personne responsable introuvable : base des photos : commande docker impossible '
                       '(FileNotFoundError)', self.lignes)

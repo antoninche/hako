@@ -74,7 +74,8 @@ for _dossier in (str(Path(__file__).resolve().with_name('modules')), ASSISTANT):
     if _dossier not in sys.path:
         sys.path.append(_dossier)
 
-import json  # noqa: E402 : après le chemin de l'assistant
+import ipaddress  # noqa: E402 : après le chemin de l'assistant
+import json  # noqa: E402
 import re  # noqa: E402
 import secrets  # noqa: E402
 import signal  # noqa: E402
@@ -442,8 +443,8 @@ class Gestion:
             dernier, attente = resultat_public(dernier), resultat_public(attente)
         return {'travail': self.travaux.en_cours(), 'dernier': dernier, 'attente': attente}
 
-    def ouvrir_session(self, corps):
-        return self.sessions.ouvrir(corps.get('mot_de_passe'))
+    def ouvrir_session(self, corps, appareil=''):
+        return self.sessions.ouvrir(corps.get('mot_de_passe'), appareil)
 
     def fermer_session(self, jeton):
         if not self.sessions.fermer(jeton):
@@ -740,6 +741,15 @@ class Gestionnaire(BaseHTTPRequestHandler):
             raise Refus(400, 'invalide', MESSAGE_INVALIDE)
         return corps
 
+    def _appareil(self):
+        """Adresse IPv4 de l'appareil, que nginx met dans X-Real-IP pour /api/gestion/session seulement
+        (accueil.conf) ; '' si elle manque ou n'est pas une adresse. Sert au frein, jamais écrite."""
+        texte = (self.headers.get('X-Real-IP') or '').strip()
+        try:
+            return str(ipaddress.IPv4Address(texte))
+        except ValueError:
+            return ''
+
     def _traiter(self, methode):
         gestion = self.server.gestion
         self._corps_lu = self._sans_corps()
@@ -760,7 +770,7 @@ class Gestionnaire(BaseHTTPRequestHandler):
             else:
                 corps = self._lire_corps()
                 if route == 'session':
-                    reponse = gestion.ouvrir_session(corps)
+                    reponse = gestion.ouvrir_session(corps, self._appareil())
                 elif route == 'agir':
                     reponse = gestion.agir(jeton, corps)
                 else:

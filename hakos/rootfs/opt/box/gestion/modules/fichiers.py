@@ -185,8 +185,8 @@ def cartes(ctx):
     try:
         gens = []
         for utilisateur in personnes.lire_utilisateurs(ctx, supprimes=False):
-            identifiant = utilisateur['email'].lower()
-            if personnes.compte_valide(identifiant):
+            identifiant = personnes.identifiant_de(utilisateur)
+            if identifiant is not None:
                 gens.append((identifiant, personnes.prenom_de(utilisateur)))
         fichiers, corbeille = tailles(ctx, [identifiant for identifiant, _ in gens])
         lignes = lignes_carte(gens, fichiers, corbeille)

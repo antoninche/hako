@@ -67,6 +67,7 @@ etape 7 "fiche d'installation"
 ecrire_fiche
 
 etape 8 "fin"
+couper_cloud_init
 touch "$HAKOS_BOITE/.initialized"
 duree=$(($(date +%s) - debut))
 journal "Premier démarrage réussi en $((duree / 60)) min $((duree % 60)) s : $HAKOS_BOITE/.initialized créé."

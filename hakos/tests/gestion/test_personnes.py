@@ -503,6 +503,24 @@ class Personnes(unittest.TestCase):
         self.assertEqual(self.mots_historique(), ['personne retirée', 'retrait annulé'])
         self.assert_journal_propre()
 
+    def test_retirer_ferme_les_fichiers_meme_si_l_adresse_a_change(self):
+        # Chacun peut changer son adresse dans Mes photos : le compte des fichiers se retrouve par
+        # l'étiquette de rangement, que seul un administrateur change.
+        self.immich.comptes[ID_TOM]['email'] = 'autre@exemple.fr'
+        self.agir('retirer', ID_TOM)
+        self.assertTrue(self.nextcloud.comptes['tom@hako.local']['ferme'])
+        retrait, = personnes.retraits(self.ctx())
+        self.assertEqual(retrait['identifiant'], 'tom@hako.local')
+
+    def test_compte_sans_etiquette_refuse_les_gestes(self):
+        self.immich.comptes[ID_TOM]['storageLabel'] = None
+        for action in ('retirer', 'mot_de_passe'):
+            with self.assertRaises(Refus) as refus:
+                self.agir(action, ID_TOM)
+            self.assertEqual(refus.exception.code, 'hors_hako')
+        self.assertEqual(self.immich.chemins('DELETE'), [])
+        self.assertFalse(self.nextcloud.comptes['tom@hako.local']['ferme'])
+
     def test_retirer_la_responsable_refuse(self):
         with self.assertRaises(Refus) as refus:
             self.agir('retirer', ID_RESPONSABLE)

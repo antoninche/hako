@@ -169,7 +169,7 @@ def siens(releves, utilisateur):
     Un identifiant libéré (personne effacée) peut être redonné à une nouvelle personne : elle n'hérite
     pas des relevés de l'ancienne. Une date de compte illisible garde tout.
     """
-    identifiant = utilisateur['email'].lower()
+    identifiant = personnes.identifiant_de(utilisateur)
     texte = utilisateur.get('createdAt')
     try:
         depuis = datetime.fromisoformat(texte) if isinstance(texte, str) else None
@@ -259,7 +259,7 @@ class _Verrou:
 
 def _actifs(ctx):
     return [u for u in personnes.lire_utilisateurs(ctx, supprimes=False)
-            if personnes.compte_valide(u['email'].lower())]
+            if personnes.identifiant_de(u) is not None]
 
 
 def _personne(ctx, ident):

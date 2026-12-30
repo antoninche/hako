@@ -79,3 +79,10 @@ if [ "$installee" != "$DOCKER_CE_VERSION" ]; then
 	echo "Erreur : docker-ce $installee installé au lieu de $DOCKER_CE_VERSION (versions.env)." >&2
 	exit 1
 fi
+
+# Versions tenues : la mise à niveau finale de pi-gen (export-image, apt-get dist-upgrade) ne doit
+# pas remplacer la version figée par une plus récente du dépôt de Docker.
+dans_chroot <<'EOF'
+apt-mark hold docker-ce docker-ce-cli docker-ce-rootless-extras containerd.io docker-compose-plugin \
+	docker-buildx-plugin >/dev/null
+EOF
