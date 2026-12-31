@@ -100,8 +100,9 @@ export const pricing: Pricing = {
       includedStorage: '2to',
       moreStorage: false,
       backupDisk: '2 To',
+      // Hors taxes comme le reste de la Pro (décision du 31/12/2026).
       afterSalesRateEur: 100,
-      afterSalesTaxStatus: 'TTC',
+      afterSalesTaxStatus: 'HT',
       subscription: {
         monthlyEur: 35,
         taxStatus: 'HT',

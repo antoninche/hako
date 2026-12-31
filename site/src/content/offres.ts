@@ -114,6 +114,9 @@ export const offerCopy: Readonly<Record<OfferId, OfferCopy>> = {
         orMissing(pro.subscription?.responseTime, missingPrice.responseTime(pro)),
       ],
       ['Les mises à jour et la maintenance, gérées par nous'],
+      [
+        'Si la box tombe en panne pendant l’abonnement, une box de remplacement, avec vos fichiers remis depuis le disque de secours',
+      ],
     ],
     note: [
       'Hors garantie, le service après-vente sera facturé ',
