@@ -986,6 +986,11 @@ class FichiersDeLaCopieTropGros(unittest.TestCase):
             (dossier / 'copie.json').write_text('{"a":' * 100000 + '1' + '}' * 100000)
             self.assertEqual(moteur_copie.lire_manifeste(racine), {})
             self.assertEqual(moteur_copie.lire_etat(racine), {})
+            # Assez peu profond pour que json le lise partout : c'est la box qui le refuse.
+            (dossier / 'copie.json').write_text('{"a":' * 50 + '1' + '}' * 50)
+            self.assertEqual(moteur_copie.lire_etat(racine), {})
+            (dossier / 'copie.json').write_text('{"etat": "complete", "nombres": {"copies": 3}}')
+            self.assertEqual(moteur_copie.lire_etat(racine), {'etat': 'complete', 'nombres': {'copies': 3}})
             with open(dossier / 'copie.json', 'wb') as fichier:
                 fichier.truncate(moteur_copie.ETAT_MAX + 1)
             with self.assertRaises(OSError) as erreur:

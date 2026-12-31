@@ -88,6 +88,8 @@ IDENTITE = 'disque.json'        # écrit par le module ; jamais touché ici
 # 400 000 fichiers ; au-delà, la copie relit les deux côtés au lieu de se fier au manifeste.
 MANIFESTE_MAX = 128 * 1024 * 1024
 ETAT_MAX = 1024 * 1024
+# .hako/copie.json n'a que trois niveaux (état, nombres, vérification) : au-delà, il est abîmé ou piégé.
+ETAT_PROFONDEUR_MAX = 8
 # Remise et copie de dossiers : un système de fichiers abîmé (FAT) peut montrer un dossier dans lui-même.
 # Un dossier déjà vu (même disque, même numéro) n'est pas relu, et rien n'est lu au-delà de 64 niveaux.
 PROFONDEUR_MAX = 64
@@ -679,14 +681,34 @@ def ecrire_manifeste(racine, manifeste):
         os.unlink(dossier / JOURNAL)
 
 
+def _trop_profond(valeur, limite):
+    """Vrai si dictionnaires et listes s'emboîtent sur plus de `limite` niveaux (parcours sans récursion)."""
+    pile = [(valeur, 1)]
+    while pile:
+        courant, niveau = pile.pop()
+        enfants = courant.values() if isinstance(courant, dict) else courant if isinstance(courant, list) else ()
+        for enfant in enfants:
+            if isinstance(enfant, (dict, list)):
+                if niveau >= limite:
+                    return True
+                pile.append((enfant, niveau + 1))
+    return False
+
+
 def lire_etat(racine):
-    """Contenu de .hako/copie.json ; {} s'il manque ou ne se lit pas (copie coupée en pleine écriture)."""
+    """Contenu de .hako/copie.json ; {} s'il manque ou ne se lit pas (copie coupée en pleine écriture).
+
+    Un fichier emboîté trop profond compte aussi pour vide. json ne le refuse pas toujours : selon la
+    pile du processus, il le lit en entier ou lève RecursionError.
+    """
     try:
         with _ouvrir_texte(Path(racine) / DOSSIER / TECHNIQUE / ETAT, ETAT_MAX) as fichier:
             donnees = json.load(fichier)
     except (OSError, ValueError, RecursionError):
         return {}
-    return donnees if isinstance(donnees, dict) else {}
+    if not isinstance(donnees, dict) or _trop_profond(donnees, ETAT_PROFONDEUR_MAX):
+        return {}
+    return donnees
 
 
 def ecrire_etat(racine, etat):
