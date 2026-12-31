@@ -31,5 +31,10 @@
     "esbuild": true,
     "fsevents": false,
     "workerd": true
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "^8.23.4"
+    }
   }
 }
