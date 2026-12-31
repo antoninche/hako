@@ -9,7 +9,8 @@
 #             et hakos-nextcloud-cron.timer, tmpfiles),
 #             puis lance le vrai premier démarrage par systemd et en mesure la durée, en essai
 #             (HAKOS_ESSAI=1 : machine-id et SSH intacts, fiche dans /opt/box) comme sur un Pi 5
-#             de 4 Go (HAKOS_MEMOIRE_KIO=4000000).
+#             de 4 Go (HAKOS_MEMOIRE_KIO=4000000). HAKOS_MEMOIRE_KIO=8000000 dans l'environnement
+#             fait un Pi de 8 Go : l'apprentissage automatique d'Immich est alors allumé.
 #             Sans IMAGE : /opt/box vient du dépôt, en profil prod ; les images Docker figées
 #             doivent déjà être dans Docker (aucune archive n'est copiée) ; les modèles d'Immich
 #             viennent de modeles/ (make modeles), copiés comme par stage-box/02.
@@ -176,7 +177,7 @@ installer() {
 		copier_depot
 	fi
 	install -d -m 0755 /etc/systemd/system/hakos-premier-demarrage.service.d
-	printf '[Service]\nEnvironment=HAKOS_ESSAI=1 HAKOS_MEMOIRE_KIO=4000000%s\n' \
+	printf '[Service]\nEnvironment=HAKOS_ESSAI=1 HAKOS_MEMOIRE_KIO=%s%s\n' "${HAKOS_MEMOIRE_KIO:-4000000}" \
 		"${HAKOS_PAGE_OCTETS:+ HAKOS_PAGE_OCTETS=$HAKOS_PAGE_OCTETS}" \
 		>/etc/systemd/system/hakos-premier-demarrage.service.d/essai.conf
 	# vcgencmd d'exemple pour la page d'état (la VM n'est pas un Raspberry Pi).

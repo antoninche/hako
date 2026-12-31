@@ -2,7 +2,7 @@
 # Prépare les modèles de l'apprentissage automatique d'Immich livrés dans HakOS, dans modeles/.
 #
 # Deux modèles, nommés et figés dans versions.env : recherche (tâche clip) et texte des photos
-# (ocr). Celui des visages n'est pas livré (licence : voir versions.env). Ils viennent des dépôts
+# (ocr). La reconnaissance des visages est coupée (licence : voir versions.env). Ils viennent des dépôts
 # immich-app/<modèle> de
 # Hugging Face, à la révision v2 figée par son commit, sans les fichiers *.armnn et *.rknn (formats
 # d'autres puces, que le conteneur n'utilise pas avec ONNX). Ils sont rangés comme dans le cache

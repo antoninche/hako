@@ -370,7 +370,7 @@ import sys
 
 ATTENDUS = {
     'newVersionCheck.enabled': bool, 'map.enabled': bool, 'reverseGeocoding.enabled': bool,
-    'machineLearning.clip.modelName': str, 'machineLearning.facialRecognition.modelName': str,
+    'machineLearning.clip.modelName': str, 'machineLearning.facialRecognition.enabled': bool,
     'machineLearning.ocr.modelName': str, 'storageTemplate.enabled': bool, 'storageTemplate.template': str,
 }
 
@@ -387,10 +387,12 @@ with open(sys.argv[1], encoding='utf-8') as fichier:
     lues = dict(feuilles(json.load(fichier)))
 assert set(lues) <= set(ATTENDUS), sorted(set(lues) - set(ATTENDUS))
 assert all(type(valeur) is ATTENDUS[cle] and valeur != '' for cle, valeur in lues.items())
+# Visages coupés : les modèles d'InsightFace sont réservés à un usage non commercial.
+assert lues.get('machineLearning.facialRecognition.enabled') is False
 FIN
 	grep -qx '      IMMICH_CONFIG_FILE: /usr/src/app/hakos/hakos.json' "$boite/immich/docker-compose.yml" &&
 	[ ! -e "$boite/immich/config/immich-sans-ml.json" ]; then
-	ok "réglages d'Immich : hakos.json identique au dépôt, clés et types connus, désigné par IMMICH_CONFIG_FILE"
+	ok "réglages d'Immich : hakos.json identique au dépôt, clés et types connus, visages coupés, désigné par IMMICH_CONFIG_FILE"
 else
 	echec "réglages d'Immich : hakos.json absent, différent du dépôt, illisible ou avec une clé inconnue, ou IMMICH_CONFIG_FILE absent du compose"
 fi

@@ -13,7 +13,7 @@
       "modelName": "ViT-B-16-SigLIP__webli"
     },
     "facialRecognition": {
-      "modelName": "buffalo_l"
+      "enabled": false
     },
     "ocr": {
       "modelName": "PP-OCRv5_mobile"

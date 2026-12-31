@@ -320,7 +320,8 @@ done
 # Fonctions d'Immich, par GET /api/server/features, qui répond sans session : configFile vaut
 # true quand le serveur a reçu IMMICH_CONFIG_FILE ; map et reverseGeocoding sont les réglages
 # en vigueur (défauts, puis base, puis fichier, puis variables IMMICH_CONFIG_*) ; smartSearch,
-# facialRecognition et ocr suivent machineLearning.enabled. La route ne montre ni la recherche de
+# ocr suivent machineLearning.enabled ; facialRecognition suit aussi son propre réglage, coupé dans
+# hakos.json (licence des modèles d'InsightFace). La route ne montre ni la recherche de
 # nouvelle version, ni les modèles, ni le rangement des photos. Lu dans le code d'Immich v4.0.1.
 fonctions="? ? ? ? ? ?"
 if lire_page http://localhost:2283/api/server/features && [ "$code" = 200 ]; then
@@ -340,8 +341,8 @@ sans_ml="$(valeur IMMICH_CONFIG_MACHINE_LEARNING_ENABLED "$env_immich")"
 if [ "$memoire_kio" -ge "$SEUIL_ML_KIO" ]; then
 	etat_ml="$(docker inspect --format '{{.State.Status}}' "${ml%%$'\n'*}" 2>/dev/null || true)"
 	if [ "$profils" = ml ] && [ -z "$sans_ml" ] && [ "$etat_ml" = running ] &&
-		[ "$f_recherche $f_visages $f_texte" = "true true true" ]; then
-		ok "apprentissage automatique actif ($memoire_kio Kio ≥ 7 Gio) : profil ml, conteneur en marche, recherche, visages et texte des photos actifs"
+		[ "$f_recherche $f_visages $f_texte" = "true false true" ]; then
+		ok "apprentissage automatique actif ($memoire_kio Kio ≥ 7 Gio) : profil ml, conteneur en marche, recherche et texte des photos actifs, visages coupés"
 	else
 		echec "apprentissage automatique attendu ($memoire_kio Kio ≥ 7 Gio) : COMPOSE_PROFILES « $profils », IMMICH_CONFIG_MACHINE_LEARNING_ENABLED « $sans_ml », conteneur « ${etat_ml:-absent} », smartSearch « $f_recherche », facialRecognition « $f_visages », ocr « $f_texte »"
 	fi
@@ -372,9 +373,8 @@ fi
 
 # Modèles d'Immich livrés par l'image (idée I1) : les deux de versions.env, chacun en deux parties
 # (textual et visual, detection et recognition) avec leur model.onnx, et aucun autre dossier de
-# modèle : un modèle de plus aurait été téléchargé par immich-machine-learning. Seule exception :
-# celui des visages de hakos.json, pas livré (licence, voir versions.env), qu'Immich télécharge
-# lui-même au premier besoin. Fichier par fichier, les modèles livrés sont vérifiés à la
+# modèle : un modèle de plus aurait été téléchargé par immich-machine-learning (les visages sont
+# coupés, aucun modèle de visages ne doit apparaître). Fichier par fichier, les modèles livrés sont vérifiés à la
 # construction contre modeles.lock (make verifier-image).
 cache="$BOITE/immich/model-cache"
 revision="$(valeur IMMICH_MODELES_REVISION "$versions")"
@@ -388,7 +388,6 @@ done
 en_trop=""
 for dossier in "$cache"/*/*; do
 	[ -d "$dossier" ] || continue
-	[ "${dossier#"$cache"/}" != facial-recognition/buffalo_l ] || continue
 	[[ "$voulus " == *" ${dossier#"$cache"/} "* ]] || en_trop="$en_trop ${dossier#"$cache"/}"
 done
 if [ -n "$revision" ] && [ -z "$manque_modeles" ] && [ -z "$en_trop" ]; then
