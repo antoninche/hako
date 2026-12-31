@@ -555,6 +555,17 @@ case "$connect" in
 	absent | not-installed) ok "rpi-connect-lite absent" ;;
 	*) echec "rpi-connect-lite encore là : $connect" ;;
 esac
+bluetooth="$R/etc/modprobe.d/hakos-sans-bluetooth.conf"
+actives=""
+for unite in bluetooth.service hciuart.service; do
+	[ -z "$(lien "$R/etc/systemd/system/multi-user.target.wants/$unite")" ] || actives="$actives $unite"
+	[ -z "$(lien "$R/etc/systemd/system/bluetooth.target.wants/$unite")" ] || actives="$actives $unite"
+done
+if [ -f "$bluetooth" ] && grep -qx 'install bluetooth /bin/false' "$bluetooth" && [ -z "$actives" ]; then
+	ok "Bluetooth coupé : module du noyau bloqué, services non activés"
+else
+	echec "Bluetooth : hakos-sans-bluetooth.conf $([ -f "$bluetooth" ] && echo présent || echo absent), activés :${actives:- aucun}"
+fi
 
 # --- SSH et compte ---
 

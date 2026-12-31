@@ -766,10 +766,12 @@ else
 	else
 		echec "EEPROM : version illisible ou antérieure au 6/12/2023 (« ${eeprom%%$'\n'*} »)"
 	fi
-	if [ "$(systemctl is-active bluetooth.service 2>/dev/null || true)" = active ]; then
-		ok "Bluetooth actif"
+	# Bluetooth coupé (31/12/2026) : ni service actif, ni module du noyau chargé, ni contrôleur hci.
+	bt_actif="$(systemctl is-active bluetooth.service 2>/dev/null || true)"
+	if [ "$bt_actif" != active ] && [ ! -d /sys/module/bluetooth ] && [ -z "$(ls /sys/class/bluetooth 2>/dev/null)" ]; then
+		ok "Bluetooth coupé (service arrêté, module non chargé)"
 	else
-		echec "Bluetooth inactif"
+		echec "Bluetooth encore là (service : ${bt_actif:-?}, module $([ -d /sys/module/bluetooth ] && echo chargé || echo absent))"
 	fi
 fi
 

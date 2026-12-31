@@ -96,8 +96,20 @@ dans_chroot <<-'EOF'
 	systemctl disable smartmontools.service
 EOF
 
+# Bluetooth coupé (décision du 31/12/2026) : aucune fonction de la box ne s'en sert. Le module du
+# noyau est bloqué (files/hakos-sans-bluetooth.conf) et ses services masqués, dans les deux profils.
+install -o root -g root -m 644 files/hakos-sans-bluetooth.conf "${ROOTFS_DIR}/etc/modprobe.d/hakos-sans-bluetooth.conf"
+dans_chroot <<-'EOF'
+	for unite in bluetooth.service hciuart.service; do
+		if systemctl cat "$unite" >/dev/null 2>&1; then
+			systemctl disable "$unite" 2>/dev/null || true
+			systemctl mask "$unite"
+		fi
+	done
+EOF
+
 # Profil prod : aucun accès. SSH masqué (le fichier « ssh » sur bootfs ne le rallume pas,
-# sshswitch étant masqué lui aussi) et compte hako verrouillé. Le Wi-Fi et le Bluetooth restent actifs.
+# sshswitch étant masqué lui aussi) et compte hako verrouillé. Le Wi-Fi reste actif.
 if [ "${HAKOS_PROFIL}" = prod ]; then
 	[ ! -e "${ROOTFS_DIR}/home/${FIRST_USER_NAME}/.ssh/authorized_keys" ] ||
 		erreur "une clé SSH est présente dans l'image prod (/home/${FIRST_USER_NAME}/.ssh/authorized_keys)."
