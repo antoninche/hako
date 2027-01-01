@@ -81,6 +81,10 @@ const TEXTES = {
 		+ 'personne responsable, ou écrivez-nous.',
 	frein: (attente) => `Trop d’essais à la suite. Par sécurité, attendez ${attente} avant de réessayer.`,
 	verification: 'Vérification…',
+	oubliOuvert: (minutes) => `Le bouton a été appuyé. Pendant encore ${minutes} minute${minutes > 1 ? 's' : ''}, `
+		+ 'vous pouvez donner un nouveau mot de passe à la personne responsable. L’ancien ne marchera plus.',
+	oubliPasVu: 'La HAKO n’a pas vu d’appui. Appuyez une fois, brièvement, sur le bouton de la box, puis '
+		+ 'réessayez.',
 	continuer: 'Continuer',
 	expiree: 'Pour continuer, tapez de nouveau le mot de passe de la personne responsable.',
 	terminee: 'C’est terminé. Pour agir de nouveau, tapez le mot de passe de la personne responsable.',
@@ -463,6 +467,55 @@ function focusEcran() {
 	else if (!$('vue-erreur').hidden) $('vue-erreur-texte').focus();
 	else if (!$('rubrique').hidden) $('rubrique-titre').focus();
 	else $('titre-page').focus();
+}
+
+// --- Mot de passe oublié : le bouton de la box ---
+// Un appui sur le bouton ouvre, pendant 10 minutes, un nouveau mot de passe pour la personne
+// responsable (GET /resume le dit dans « bouton », sans session ; POST /bouton le donne).
+
+function montrerOubli(etat) {
+	const ouvert = Boolean(etat && etat.ouvert === true);
+	$('oubli-ferme').hidden = ouvert;
+	$('oubli-ouvert').hidden = !ouvert;
+	if (ouvert) $('oubli-texte').textContent = TEXTES.oubliOuvert(Math.max(1, Number(etat.minutes) || 1));
+	return ouvert;
+}
+
+async function lireOubli(annoncer) {
+	const bouton = $('oubli-verifier');
+	if (annoncer) occuper(bouton, true);
+	ecrireErreur($('oubli-erreur'), '');
+	try {
+		const resume = await appeler('GET', 'resume', undefined, { session: false, geste: false });
+		const ouvert = montrerOubli(objet(resume.bouton));
+		if (annoncer && !ouvert) ecrireErreur($('oubli-erreur'), TEXTES.oubliPasVu);
+		if (annoncer && ouvert) $('oubli-bouton').focus();
+	} catch (refus) {
+		if (annoncer) ecrireErreur($('oubli-erreur'), phraseRefus(refus));
+	} finally {
+		if (annoncer) occuper(bouton, false);
+	}
+}
+
+async function donnerNouveauMot() {
+	const bouton = $('oubli-bouton');
+	if (bouton.getAttribute('aria-busy') === 'true') return;
+	occuper(bouton, true);
+	ecrireErreur($('oubli-erreur'), '');
+	try {
+		const reponse = await appeler('POST', 'bouton', {}, { session: false });
+		const fiche = objet(reponse.fiche);
+		vibrer('ok');
+		montrerOubli(null);
+		if (fiche) ouvrirFiche(fiche, bouton);
+		if (page.ficheOuverte) $('fiche-titre').focus();
+	} catch (refus) {
+		vibrer('erreur');
+		ecrireErreur($('oubli-erreur'), phraseRefus(refus, true));
+		if (refus instanceof Refus && refus.code === 'bouton') montrerOubli(null);
+	} finally {
+		occuper(bouton, false);
+	}
 }
 
 // --- Session de la personne responsable ---
@@ -1966,6 +2019,8 @@ function changerRubrique() {
 function demarrer() {
 	$('pied').textContent = `HakOS · http://${location.host}`;
 	$('mot-formulaire').addEventListener('submit', seConnecter);
+	$('oubli-verifier').addEventListener('click', () => lireOubli(true));
+	$('oubli-bouton').addEventListener('click', donnerNouveauMot);
 	$('mot-afficher').addEventListener('change', () => {
 		$('mot').type = $('mot-afficher').checked ? 'text' : 'password';
 	});
@@ -2023,6 +2078,7 @@ function demarrer() {
 	setInterval(verifierSession, VERIFICATION_SESSION);
 	montrerEcrans();
 	lireTravail();
+	lireOubli(false);
 }
 
 demarrer();

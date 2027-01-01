@@ -569,6 +569,15 @@ else
 	echec "Bluetooth : hakos-sans-bluetooth.conf $([ -f "$bluetooth" ] && echo présent || echo absent), activés :${actives:- aucun}"
 fi
 
+# Bouton de la box (décision 4 du lot 5) : logind ne l'écoute plus, « Gérer ma HAKO » le lit.
+bouton="$R/etc/systemd/logind.conf.d/hakos-bouton.conf"
+if [ -f "$bouton" ] && grep -qx 'HandlePowerKey=ignore' "$bouton" && grep -qx 'HandlePowerKeyLongPress=ignore' "$bouton" \
+	&& [ -f "$R/opt/box/gestion/bouton.py" ] && [ -f "$R/opt/box/gestion/oubli.py" ]; then
+	ok "Bouton de la box : l'appui n'éteint plus, il ouvre le nouveau mot de passe"
+else
+	echec "Bouton de la box : hakos-bouton.conf $([ -f "$bouton" ] && echo "sans HandlePowerKey=ignore" || echo absent), ou bouton.py et oubli.py absents"
+fi
+
 # --- SSH et compte ---
 
 sshd="$R/etc/ssh/sshd_config.d/10-hakos.conf"

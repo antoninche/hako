@@ -340,6 +340,8 @@ class Maison:
         self.dernier_faux = 0.0
         self.panne_jusqua = 0.0
         self.qr_donnes = {}   # id de la personne → QR codes donnés (dates), pour la carte des téléphones
+        # Bouton de la box : ici, comme appuyé au lancement (10 minutes), pour essayer « Mot de passe oublié ».
+        self.bouton_jusqua = maintenant + 600
         self.personnes = [
             {'id': 'p1', 'prenom': 'Léa', 'identifiant': 'lea@hako.local', 'responsable': True,
              'place': '182 Go', 'derniere': 'hier', 'retard': 0, 'retire': False},
@@ -544,8 +546,25 @@ class Maison:
         # Comme gestion.resume : derniere_copie = date ISO de la dernière copie allée au bout, ou None.
         travail = self.avancer()
         a_faire = self.a_faire()
+        reste = max(0, int(self.bouton_jusqua - self.horloge()))
         return {'travail': travail, 'a_faire': a_faire, 'changement': self.changement_vu(a_faire),
-                'derniere_copie': self.reussis.get('copie')}
+                'derniere_copie': self.reussis.get('copie'),
+                'bouton': {'ouvert': reste > 0, 'minutes': -(-reste // 60)}}
+
+    def nouveau_mot_bouton(self):
+        # Comme oubli.nouveau_mot : fenêtre du bouton ouverte, puis refermée ; les sessions sont fermées.
+        if self.horloge() >= self.bouton_jusqua:
+            raise Refus(403, 'bouton', 'La HAKO n’a pas vu d’appui sur son bouton, ou les 10\u00a0minutes '
+                                       'sont passées. Appuyez une fois, brièvement, sur le bouton de la box, '
+                                       'puis réessayez.')
+        self.bouton_jusqua = 0.0
+        self.session = None
+        personne = next(p for p in self.personnes if p['responsable'])
+        prenom = personne['prenom']
+        fiche = self._fiche(f'Nouveau mot de passe de {prenom}', personne, self._tirer_mot(),
+                            'L’ancien mot de passe ne marche plus. Les téléphones déjà connectés le restent. '
+                            'Il sert aussi à ouvrir «\u00a0Gérer ma HAKO\u00a0».')
+        return {'message': f'Voici le nouveau mot de passe de {prenom}.', 'fiche': fiche}
 
     def rubriques(self):
         return [
@@ -1208,6 +1227,8 @@ class Gestionnaire(BaseHTTPRequestHandler):
                 if methode == 'DELETE':
                     return maison.fermer_session(jeton)
                 return maison.ouvrir_session(corps.get('mot_de_passe'))
+            if route == 'bouton':
+                return maison.nouveau_mot_bouton()
             # Comme gestion.vue : la relecture sans geste ne prolonge pas la session.
             maison.verifier_session(jeton, geste=not (route == 'vue' and auto))
             if route == 'vue':

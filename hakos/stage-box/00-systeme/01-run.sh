@@ -96,6 +96,10 @@ dans_chroot <<-'EOF'
 	systemctl disable smartmontools.service
 EOF
 
+# Bouton de la box : logind ne l'écoute plus (files/hakos-bouton.conf) ; « Gérer ma HAKO » le lit.
+install -d -o root -g root -m 755 "${ROOTFS_DIR}/etc/systemd/logind.conf.d"
+install -o root -g root -m 644 files/hakos-bouton.conf "${ROOTFS_DIR}/etc/systemd/logind.conf.d/hakos-bouton.conf"
+
 # Bluetooth coupé (décision du 31/12/2026) : aucune fonction de la box ne s'en sert. Le module du
 # noyau est bloqué (files/hakos-sans-bluetooth.conf) et ses services masqués, dans les deux profils.
 install -o root -g root -m 644 files/hakos-sans-bluetooth.conf "${ROOTFS_DIR}/etc/modprobe.d/hakos-sans-bluetooth.conf"

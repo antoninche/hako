@@ -305,12 +305,12 @@ class Sessions:
         self._journal('session de gestion fermée')
         return True
 
-    def fermer_tout(self):
+    def fermer_tout(self, raison='arrêt du service'):
         with self._verrou:
             session, self._session = self._session, None
         if session is not None:
             self._deconnecter(session)
-            self._journal('session de gestion fermée (arrêt du service)')
+            self._journal(f'session de gestion fermée ({raison})')
 
     def _deconnecter(self, session):
         try:

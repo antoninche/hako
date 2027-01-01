@@ -103,6 +103,7 @@ vm.runInContext(source, contexte, { filename: chemin });
 vm.runInContext(`
 	lireVue = async () => true;
 	lireTravail = async () => undefined;
+	lireOubli = async () => undefined;
 	demarrer();
 `, contexte);
 

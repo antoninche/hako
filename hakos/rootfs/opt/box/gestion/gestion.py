@@ -89,7 +89,9 @@ from http.server import BaseHTTPRequestHandler  # noqa: E402
 
 import comptes  # noqa: E402
 import modules as modules_box  # noqa: E402
+import oubli  # noqa: E402
 from assistant import hote_accepte  # noqa: E402
+from bouton import Bouton  # noqa: E402
 from contexte import BaseImmich, Chemins, Contexte, Echec, Refus  # noqa: E402
 from disques import Disques, ErreurDisque  # noqa: E402
 from reglages import Historique, Reglages, nettoyer_provisoires  # noqa: E402
@@ -102,7 +104,7 @@ VIDAGE_MAX = 64 * 1024         # corps refusé encore lu (et jeté) pour garder 
 ENTETE_SESSION = 'X-Hako-Session'
 ENTETE_RELECTURE = 'X-Hako-Relecture'   # « auto » : la page se relit seule, ce n'est pas un geste
 ROUTES = {('GET', 'resume'), ('GET', 'vue'), ('GET', 'travail'), ('POST', 'session'),
-          ('DELETE', 'session'), ('POST', 'agir'), ('POST', 'choix')}
+          ('DELETE', 'session'), ('POST', 'agir'), ('POST', 'choix'), ('POST', 'bouton')}
 NIVEAUX = ('probleme', 'attention', 'attente', 'ok')
 NOM_MODULE = re.compile(r'[a-z][a-z0-9_]{0,30}')
 IDENTIFIANT = re.compile(r'[a-z0-9][a-z0-9_-]{0,79}')
@@ -261,8 +263,9 @@ class Gestion:
     """Le socle : routes, modules, veille. Tout ce qui parle au système est donné au constructeur."""
 
     def __init__(self, *, sessions, reglages, historique, travaux, base, docker, nextcloud, disques,
-                 chemins, horloge, journal, modules=None, rubriques=None):
+                 chemins, horloge, journal, modules=None, rubriques=None, bouton=None):
         self.sessions = sessions
+        self.bouton = bouton            # bouton.Bouton, ou None (essais, box sans bouton)
         self.reglages = reglages
         self.historique = historique
         self.travaux = travaux
@@ -414,7 +417,8 @@ class Gestion:
     def resume(self):
         travail = self.travaux.en_cours()
         a_faire = self._a_faire()
-        resume = {'travail': travail, 'a_faire': a_faire, 'changement': self._changement_vu(a_faire)}
+        resume = {'travail': travail, 'a_faire': a_faire, 'changement': self._changement_vu(a_faire),
+                  'bouton': self.etat_bouton()}
         # Sans module de copie, rien à dire : la page d'accueil garde sa phrase d'avant.
         copie = next((module for module in self.modules if module.NOM == MODULE_COPIE), None)
         if copie is not None:
@@ -442,6 +446,21 @@ class Gestion:
             # la consigne de débrancher, un mot fixe, reste : la session finit souvent avant le travail.
             dernier, attente = resultat_public(dernier), resultat_public(attente)
         return {'travail': self.travaux.en_cours(), 'dernier': dernier, 'attente': attente}
+
+    def etat_bouton(self):
+        """{'ouvert', 'minutes'} : la fenêtre du nouveau mot de passe, ouverte par un appui sur le bouton.
+
+        Sans session : la page du mot de passe oublié le lit. Ne dit rien d'autre qu'un appui récent.
+        """
+        reste = self.bouton.reste() if self.bouton is not None else 0
+        return {'ouvert': reste > 0, 'minutes': -(-reste // 60)}
+
+    def nouveau_mot_bouton(self):
+        """POST /bouton : nouveau mot de passe de la personne responsable, fenêtre du bouton ouverte."""
+        if self.bouton is None:
+            raise Refus(403, 'bouton', oubli.MESSAGE_FERME)
+        return oubli.nouveau_mot(self.contexte(), self.bouton,
+                                 lambda: self.sessions.fermer_tout('nouveau mot de passe par le bouton'))
 
     def ouvrir_session(self, corps, appareil=''):
         return self.sessions.ouvrir(corps.get('mot_de_passe'), appareil)
@@ -773,6 +792,8 @@ class Gestionnaire(BaseHTTPRequestHandler):
                     reponse = gestion.ouvrir_session(corps, self._appareil())
                 elif route == 'agir':
                     reponse = gestion.agir(jeton, corps)
+                elif route == 'bouton':
+                    reponse = gestion.nouveau_mot_bouton()
                 else:
                     reponse = gestion.choisir(jeton, corps)
             self._repondre(200, reponse)
@@ -816,7 +837,8 @@ class Serveur(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
 
 def fabriquer(chemins, *, docker, immich, disques, base=None, nextcloud=None, horloge=maintenant,
-              horloge_session=time.monotonic, horloge_frein=time.time, modules=None, journal=journal):
+              horloge_session=time.monotonic, horloge_frein=time.time, modules=None, journal=journal,
+              bouton=None):
     """Le socle complet ; les essais donnent leurs propres docker, immich, disques, horloges, modules."""
     base = base or BaseImmich(docker, journal)
     frein = Frein(chemins.gestion / 'frein.json', horloge_frein, journal)
@@ -826,7 +848,8 @@ def fabriquer(chemins, *, docker, immich, disques, base=None, nextcloud=None, ho
                    historique=Historique(chemins.gestion / 'journal.json', horloge, journal),
                    travaux=Travaux(chemins.gestion / 'travaux.json', horloge, journal), base=base,
                    docker=docker, nextcloud=nextcloud if nextcloud is not None else comptes.Nextcloud(docker),
-                   disques=disques, chemins=chemins, horloge=horloge, journal=journal, modules=modules)
+                   disques=disques, chemins=chemins, horloge=horloge, journal=journal, modules=modules,
+                   bouton=bouton)
 
 
 def fermer_disques(gestion, monte=os.path.ismount):
@@ -915,9 +938,12 @@ def main():
 
     docker = comptes.Docker()
     immich = comptes.Immich(os.environ.get('HAKOS_IMMICH_URL', 'http://127.0.0.1:12283'), docker)
-    gestion = fabriquer(chemins, docker=docker, immich=immich, disques=Disques(points=chemins.disques))
+    bouton = Bouton(journal)
+    gestion = fabriquer(chemins, docker=docker, immich=immich, disques=Disques(points=chemins.disques),
+                        bouton=bouton)
 
     fin = threading.Event()
+    bouton.demarrer(fin)
     for numero in (signal.SIGTERM, signal.SIGINT):
         signal.signal(numero, lambda *_: fin.set())
     if os.path.exists(chemin_socket):

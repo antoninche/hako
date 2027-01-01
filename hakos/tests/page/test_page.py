@@ -92,6 +92,20 @@ class FausseApi(unittest.TestCase):
         self.assertEqual(resume['derniere_copie'], ESSAI.date_iso(debut + duree))
         self.assertIsNone(resume['travail'])
 
+    def test_mot_de_passe_oublie_par_le_bouton_une_fois(self):
+        # Comme oubli.nouveau_mot : sans session, une fiche, la session fermée, puis la fenêtre fermée.
+        jeton = self.ouvrir()
+        statut, _, resume = self.appel('GET', '/api/gestion/resume')
+        self.assertEqual(resume['bouton'], {'ouvert': True, 'minutes': 10})
+        statut, _, corps = self.appel('POST', '/api/gestion/bouton', {})
+        self.assertEqual(statut, 200)
+        self.assertTrue(corps['fiche']['unique'])
+        self.assertEqual(self.appel('GET', '/api/gestion/vue', entetes={'X-Hako-Session': jeton})[0], 401)
+        statut, _, resume = self.appel('GET', '/api/gestion/resume')
+        self.assertEqual(resume['bouton'], {'ouvert': False, 'minutes': 0})
+        statut, _, corps = self.appel('POST', '/api/gestion/bouton', {})
+        self.assertEqual((statut, corps['erreur']), (403, 'bouton'))
+
     def test_sans_le_mot_de_passe_le_dernier_travail_n_a_pas_sa_phrase(self):
         statut, _, corps = self.appel('GET', '/api/gestion/travail')
         self.assertEqual(statut, 200)

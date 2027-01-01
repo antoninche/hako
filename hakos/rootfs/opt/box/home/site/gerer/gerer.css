@@ -123,6 +123,21 @@ select {
 	margin: 0 0 1.25rem;
 }
 
+.oubli {
+	margin-top: 2rem;
+	padding-top: 1.25rem;
+	border-top: 1px solid var(--lin);
+}
+
+.oubli h3 {
+	margin: 0 0 0.5rem;
+	font-size: 1.05rem;
+}
+
+.oubli p {
+	margin: 0 0 0.75rem;
+}
+
 /* --- Liste des rubriques et rubrique ouverte --- */
 
 .note.bad p {

@@ -52,6 +52,18 @@
 						<p class="err" id="mot-erreur" aria-live="polite"></p>
 						<button type="submit" class="btn primary" id="mot-bouton">Continuer</button>
 					</form>
+					<div class="oubli" id="oubli">
+						<h3 id="oubli-titre">Mot de passe oublié ?</h3>
+						<div id="oubli-ferme">
+							<p>Appuyez une fois, brièvement, sur le bouton de la box. Pendant 10 minutes, vous pourrez donner un nouveau mot de passe à la personne responsable. Ne gardez pas le doigt dessus : un appui long coupe le courant.</p>
+							<button type="button" class="btn ghost" id="oubli-verifier">J’ai appuyé sur le bouton</button>
+						</div>
+						<div id="oubli-ouvert" hidden>
+							<p id="oubli-texte"></p>
+							<button type="button" class="btn primary" id="oubli-bouton">Donner un nouveau mot de passe</button>
+						</div>
+						<p class="err" id="oubli-erreur" aria-live="polite"></p>
+					</div>
 				</section>
 
 				<div class="gestion" id="ecran-gestion" hidden>

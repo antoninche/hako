@@ -772,6 +772,19 @@ else
 	else
 		echec "Bluetooth encore là (service : ${bt_actif:-?}, module $([ -d /sys/module/bluetooth ] && echo chargé || echo absent))"
 	fi
+	# Bouton de la box : logind le laisse, et « Gérer ma HAKO » trouve la touche KEY_POWER.
+	# Puis à la main : un appui bref ne doit pas éteindre, et la page dit « Le bouton a été appuyé ».
+	if systemd-analyze cat-config systemd/logind.conf 2>/dev/null | grep -qx 'HandlePowerKey=ignore'; then
+		ok "Bouton de la box : logind ne l'écoute plus"
+	else
+		echec "Bouton de la box : HandlePowerKey=ignore absent de la configuration de logind"
+	fi
+	touches="$(python3 -B -I -c 'import sys; sys.path.insert(0, "/opt/box/gestion"); import bouton; print(" ".join(bouton.peripheriques()))' 2>/dev/null || true)"
+	if [ -n "$touches" ]; then
+		ok "Bouton de la box : touche KEY_POWER trouvée ($touches)"
+	else
+		echec "Bouton de la box : aucun périphérique d'entrée avec la touche KEY_POWER"
+	fi
 fi
 
 echo

@@ -89,6 +89,8 @@ class Routes(Api):
         statut, corps = self.appel('GET', 'resume')
         self.assertEqual(statut, 200)
         self.assertIs(type(corps.pop('changement')), int)
+        # Sans bouton donné au socle : la fenêtre du mot de passe oublié reste fermée.
+        self.assertEqual(corps.pop('bouton'), {'ouvert': False, 'minutes': 0})
         # Pas de module « copie » : rien sur la copie de secours, l'accueil garde sa phrase.
         self.assertEqual(corps, {'travail': None, 'a_faire': [
             {'id': 'essai-sante', 'niveau': 'probleme', 'titre': 'Le disque de la HAKO a des erreurs.',
@@ -640,7 +642,8 @@ class Accueil(Api):
                          'Le disque a été débranché pendant la copie.')
         resume = self.appel('GET', 'resume')[1]
         del resume['changement']
-        self.assertEqual(resume, {'travail': None, 'a_faire': [], 'derniere_copie': FIN})
+        self.assertEqual(resume, {'travail': None, 'a_faire': [], 'derniere_copie': FIN,
+                                  'bouton': {'ouvert': False, 'minutes': 0}})
 
     def test_la_consigne_de_debrancher_survit_a_la_fin_de_la_session(self):
         # Une première copie dure des heures : la session finit (60 min au plus) avant elle. La phrase
